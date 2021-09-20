@@ -1,0 +1,352 @@
+package pauser
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/common/model"
+	"github.com/sirupsen/logrus"
+	v1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/kubernetes"
+)
+
+type Data struct {
+	OldestVersion string    `json:"oldestVersion"`
+	NodesReady    bool      `json:"nodesReady"`
+	CanaryRunning *bool     `json:"canaryRunning"`
+	CephHealty    *bool     `json:"cephHealty"`
+	InternalErr   bool      `json:"internalErr"`
+	LastRun       time.Time `json:"lastRun"`
+}
+
+func (d *Data) AllOK() bool {
+	if !d.NodesReady || d.InternalErr {
+		return false
+	}
+	if d.CanaryRunning != nil && !*d.CanaryRunning {
+		return false
+	}
+	if d.CephHealty != nil && !*d.CephHealty {
+		return false
+	}
+
+	return true
+}
+
+type Checks struct {
+	DisableCanary bool `yaml:"disableCanary"`
+	DisableCeph   bool `yaml:"disableCeph"`
+}
+
+type Syncer struct {
+	checksConfig Checks
+	client       kubernetes.Interface
+	promClient   PromClient
+	log          *logrus.Entry
+	dependsOnURL string
+
+	oldestVersion string
+	nodesReady    bool
+	canaryRunning bool
+	cephHealty    bool
+	internalErr   bool
+	lastRun       time.Time
+}
+
+func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, dependsOnURL string, checks Checks) *Syncer {
+	return &Syncer{
+		client:       client,
+		promClient:   promClient,
+		log:          log,
+		dependsOnURL: dependsOnURL,
+		checksConfig: checks,
+	}
+}
+
+func (s Syncer) Registry(registerer prometheus.Registerer) error {
+	return nil
+}
+
+func (s *Syncer) Run(ctx context.Context) {
+	ticker := time.NewTicker(3 * time.Minute)
+	defer ticker.Stop()
+	for {
+		if err := s.run(ctx); err != nil {
+			if !errors.Is(err, context.Canceled) {
+				s.log.WithError(err).Error("sync problem")
+			}
+		}
+		s.lastRun = time.Now()
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (s *Syncer) Handle(rw http.ResponseWriter, r *http.Request) {
+	var (
+		canaryRunning *bool
+		cephHealty    *bool
+	)
+	if !s.checksConfig.DisableCanary {
+		canaryRunning = &s.canaryRunning
+	}
+	if !s.checksConfig.DisableCeph {
+		cephHealty = &s.cephHealty
+	}
+	data := Data{
+		OldestVersion: s.oldestVersion,
+		NodesReady:    s.nodesReady,
+		CanaryRunning: canaryRunning,
+		CephHealty:    cephHealty,
+		InternalErr:   s.internalErr,
+		LastRun:       s.lastRun,
+	}
+
+	json.NewEncoder(rw).Encode(data)
+}
+
+var regImageVersion = regexp.MustCompile(`(\d+\.\d+\.\d+)`)
+
+func (s *Syncer) run(ctx context.Context) error {
+	if err := s.checkCluster(ctx); err != nil {
+		return err
+	}
+	if s.dependsOnURL == "" {
+		return nil
+	}
+
+	dependsOnVersion, err := s.checkDependsOn(ctx)
+	if err != nil {
+		return err
+	}
+
+	nodes, err := s.client.CoreV1().Nodes().List(ctx, metav1.ListOptions{
+		Limit: 1000,
+	})
+	if err != nil {
+		return err
+	}
+
+	paused := !isNewer(dependsOnVersion, s.oldestVersion)
+	for _, node := range nodes.Items {
+		s.patchNode(ctx, node, paused)
+	}
+
+	return nil
+}
+
+func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error {
+	const annotation = "flatcar-linux-update.v1.flatcar-linux.net/reboot-paused"
+
+	_, ok := node.Annotations[annotation]
+	if !ok && !paused {
+		return nil
+	}
+	if ok && paused {
+		return nil
+	}
+
+	patch := struct {
+		Metadata struct {
+			Annotations map[string]interface{} `json:"annotations"`
+		} `json:"metadata"`
+	}{}
+
+	if paused {
+		patch.Metadata.Annotations = map[string]interface{}{
+			annotation: "true",
+		}
+	} else {
+		patch.Metadata.Annotations = map[string]interface{}{
+			annotation: nil,
+		}
+	}
+
+	data, err := json.Marshal(patch)
+	if err != nil {
+		return err
+	}
+	_, err = s.client.CoreV1().Nodes().Patch(ctx, node.Name, types.JSONPatchType, data, metav1.PatchOptions{})
+	return err
+}
+
+func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
+	req, err := http.NewRequest("GET", s.dependsOnURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req = req.WithContext(ctx)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	data := Data{}
+	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+		return "", err
+	}
+
+	if !data.AllOK() {
+		return "", fmt.Errorf("depends on cluster not OK")
+	}
+
+	return data.OldestVersion, nil
+}
+
+func (s *Syncer) checkCluster(ctx context.Context) error {
+	checks := []func(context.Context) error{
+		s.checkNodes,
+		s.checkCanary,
+		s.checkCeph,
+	}
+
+	errors := []error{}
+	for _, f := range checks {
+		if err := f(ctx); err != nil {
+			errors = append(errors, err)
+		}
+	}
+
+	if len(errors) > 0 {
+		errmsg := []string{}
+		for _, err := range errors {
+			errmsg = append(errmsg, err.Error())
+		}
+		s.internalErr = true
+		return fmt.Errorf("run error: %v", strings.Join(errmsg, ", "))
+	}
+
+	s.internalErr = false
+	return nil
+}
+
+func (s *Syncer) checkNodes(ctx context.Context) error {
+	nodes, err := s.client.CoreV1().Nodes().List(ctx, metav1.ListOptions{
+		Limit: 1000,
+	})
+	if err != nil {
+		return err
+	}
+
+	current := ""
+	nodesReady := false
+	for _, node := range nodes.Items {
+		matches := regImageVersion.FindStringSubmatch(node.Status.NodeInfo.OSImage)
+		if len(matches) == 0 {
+			s.log.Warnf("unexpected os image: %q", node.Status.NodeInfo.OSImage)
+			continue
+		}
+
+		if !nodesReady {
+			for _, con := range node.Status.Conditions {
+				if con.Type == v1.NodeReady && con.Status == v1.ConditionTrue {
+					nodesReady = true
+					break
+				}
+			}
+		}
+
+		current = oldest(current, matches[0])
+	}
+	s.oldestVersion = current
+	s.nodesReady = nodesReady
+	return nil
+}
+
+func (s *Syncer) checkCanary(ctx context.Context) error {
+	if s.checksConfig.DisableCanary {
+		return nil
+	}
+
+	rs, err := s.client.AppsV1().ReplicaSets("aura").List(ctx, metav1.ListOptions{
+		LabelSelector: "app=nais-deploy-canary",
+	})
+	if err != nil {
+		return err
+	}
+
+	running := false
+	for _, r := range rs.Items {
+		if r.Status.ReadyReplicas > 0 && r.CreationTimestamp.After(time.Now().Add(-6*time.Minute)) {
+			running = true
+			break
+		}
+	}
+	s.canaryRunning = running
+	return nil
+}
+
+func (s *Syncer) checkCeph(ctx context.Context) error {
+	if s.checksConfig.DisableCeph {
+		return nil
+	}
+
+	value, _, err := s.promClient.Query(ctx, "ceph_health_status", time.Now())
+	if err != nil {
+		return err
+	}
+
+	if value == nil {
+		s.cephHealty = true
+		return nil
+	}
+
+	val, ok := value.(model.Vector)
+	if !ok {
+		s.log.Errorf("Cast issue with prom metric from %T", value)
+		s.cephHealty = false
+		return nil
+	}
+
+	s.cephHealty = float64(val[0].Value) == 0
+	return nil
+}
+
+func oldest(a, b string) string {
+	if a == "" || a == b {
+		return b
+	}
+	if b == "" {
+		return a
+	}
+
+	if isNewer(a, b) {
+		return b
+	}
+	return a
+}
+
+// isNewer return true if a is newer than b
+func isNewer(a, b string) bool {
+	aparts := strings.Split(a, ".")
+	bparts := strings.Split(b, ".")
+
+	for i, av := range aparts {
+		bv := bparts[i]
+		if av == bv {
+			continue
+		}
+
+		ai, _ := strconv.Atoi(av)
+		bi, _ := strconv.Atoi(bv)
+		return ai > bi
+	}
+
+	return false
+}

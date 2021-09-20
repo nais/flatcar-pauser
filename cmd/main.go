@@ -1,0 +1,187 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"net/http"
+	"os"
+	"os/signal"
+	"sync"
+	"time"
+
+	_ "go.uber.org/automaxprocs"
+	_ "k8s.io/client-go/plugin/pkg/client/auth/azure"
+
+	pauser "github.com/nais/flatcar-pauser"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/sirupsen/logrus"
+	"gopkg.in/yaml.v3"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
+)
+
+type Config struct {
+	PrometheusURL string        `yaml:"prometheusURL"`
+	Checks        pauser.Checks `yaml:"checks"`
+	DependsOnURL  string        `yaml:"dependsOnURL"`
+}
+
+func main() {
+	configFile := flag.String("config", "/var/run/secrets/flatcar-pauser.yaml", "Configuration")
+	flag.Parse()
+
+	logger := logrus.StandardLogger()
+	logger.Formatter = &logrus.JSONFormatter{}
+	logger.ReportCaller = true
+	log := logrus.NewEntry(logger)
+
+	config := readConfig(*configFile, log)
+
+	var (
+		k8sConfig *rest.Config
+		err       error
+	)
+	if os.Getenv("KUBECONFIG") == "" {
+		k8sConfig, err = rest.InClusterConfig()
+	} else {
+		k8sConfig, err = clientcmd.BuildConfigFromFlags("", os.Getenv("KUBECONFIG"))
+	}
+	if err != nil {
+		panic(err.Error())
+	}
+
+	clientset, err := kubernetes.NewForConfig(k8sConfig)
+	if err != nil {
+		log.Println(err)
+		os.Exit(1)
+	}
+
+	metricsReg := prometheus.NewRegistry()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	healthz := &Healthz{
+		k8sClient: clientset,
+		log:       log.WithField("subsystem", "healthz"),
+	}
+	go healthz.checker(ctx)
+
+	var promClient pauser.PromClient
+	if config.PrometheusURL != "" {
+		promClient, err = pauser.NewPrometheus(config.PrometheusURL)
+		if err != nil {
+			log.Println(err)
+			os.Exit(1)
+		}
+	}
+
+	syncer := pauser.New(log.WithField("subsystem", "syncer"), clientset, promClient, config.DependsOnURL, config.Checks)
+	http.HandleFunc("/", syncer.Handle)
+	// to support gracefull shutdown
+	srvChan := make(chan bool, 1)
+	go serveMetrics(ctx, log, metricsReg, healthz, srvChan)
+	syncer.Run(ctx)
+	<-ctx.Done()
+
+	// Interrupt received, waiting for server to end
+	stop()
+	log.Info("shutting down gracefully, press Ctrl+C again to force")
+	<-srvChan
+}
+
+func readConfig(file string, log *logrus.Entry) *Config {
+	f, err := os.OpenFile(file, os.O_RDONLY, 0644)
+	if err != nil {
+		log.Error(err)
+		os.Exit(1)
+	}
+	defer f.Close()
+
+	cfg := &Config{}
+	dec := yaml.NewDecoder(f)
+	if err := dec.Decode(cfg); err != nil {
+		log.Error(err)
+		os.Exit(1)
+	}
+
+	return cfg
+}
+
+func serveMetrics(ctx context.Context, log *logrus.Entry, reg *prometheus.Registry, healthz *Healthz, closeChan chan bool) {
+	if err := reg.Register(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{})); err != nil {
+		panic(err.Error())
+	}
+	if err := reg.Register(collectors.NewGoCollector()); err != nil {
+		panic(err.Error())
+	}
+
+	http.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
+	http.HandleFunc("/isready", healthz.handle)
+	http.HandleFunc("/isalive", healthz.handle)
+	srv := http.Server{
+		Addr: ":3000",
+	}
+	go srv.ListenAndServe()
+	<-ctx.Done()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		log.WithError(err).Error("metrics server shutdown failed")
+	}
+	close(closeChan)
+}
+
+type Healthz struct {
+	lock       sync.RWMutex
+	Kubernetes bool `json:"kubernetes"`
+	BigIP      bool `json:"big_ip"`
+
+	k8sClient *kubernetes.Clientset
+	log       *logrus.Entry
+}
+
+func (h *Healthz) checker(ctx context.Context) {
+	h.test(ctx)
+
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			h.test(ctx)
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func (h *Healthz) test(ctx context.Context) {
+	k8s := true
+	if _, err := h.k8sClient.ServerVersion(); err != nil {
+		h.log.WithError(err).Error("kubernetes api unhealthy")
+		k8s = false
+	}
+
+	h.lock.Lock()
+	defer h.lock.Unlock()
+	h.Kubernetes = k8s
+}
+
+func (h *Healthz) handle(rw http.ResponseWriter, r *http.Request) {
+	h.lock.RLock()
+	ok := h.Kubernetes && h.BigIP
+
+	if !ok {
+		rw.WriteHeader(http.StatusFailedDependency)
+	}
+
+	_ = json.NewEncoder(rw).Encode(h)
+
+	h.lock.RUnlock()
+}
