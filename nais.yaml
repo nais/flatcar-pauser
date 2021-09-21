@@ -1,0 +1,85 @@
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: flatcar-pauser
+  namespace: aura
+stringData:
+  flatcar-pauser.yaml: |
+    ---
+    checks:
+      disableCeph: true
+      disableCanary: true
+    prometheusURL: ""
+    dependsOnURL: ""
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: flatcar-pauser
+  namespace: aura
+rules:
+  - apiGroups:
+      - "apps/v1"
+    resources:
+      - replicasets
+    verbs:
+      - list
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: flatcar-pauser
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: flatcar-pauser
+subjects:
+  - kind: ServiceAccount
+    name: flatcar-pauser
+    namespace: aura
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: flatcar-pauser
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - nodes
+    verbs:
+      - list
+      - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: flatcar-pauser
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: flatcar-pauser
+subjects:
+  - kind: ServiceAccount
+    name: flatcar-pauser
+    namespace: aura
+---
+apiVersion: nais.io/v1alpha1
+kind: Application
+metadata:
+  labels:
+    team: aura
+  name: flatcar-pauser
+  namespace: aura
+spec:
+  image: "{{ image }}"
+  port: 3000
+  replicas:
+    max: 1
+    min: 1
+  filesFrom:
+    - secret: "flatcar-pauser"
+      mountPath: "/var/run/secrets/"
