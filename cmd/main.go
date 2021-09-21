@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth/azure"
 
 	pauser "github.com/nais/flatcar-pauser"
+	"github.com/nais/flatcar-pauser/clusterstatus"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -27,10 +29,8 @@ import (
 type Config struct {
 	PrometheusURL string        `yaml:"prometheusURL"`
 	Checks        pauser.Checks `yaml:"checks"`
-	DependsOnURL  string        `yaml:"dependsOnURL"`
-	Kafka         Kafka         `yaml:"kafka"`
+	KafkaTopic    string        `yaml:"kafkaTopic"`
 }
-
 
 func main() {
 	configFile := flag.String("config", "/var/run/secrets/flatcar-pauser.yaml", "Configuration")
@@ -82,8 +82,18 @@ func main() {
 		}
 	}
 
-	syncer := pauser.New(log.WithField("subsystem", "syncer"), clientset, promClient, config.DependsOnURL, config.Checks)
-	http.HandleFunc("/", syncer.Handle)
+	clusterStatus, err := configureClusterStatus(config, log.WithField("subsystem", "kafka"))
+	if err != nil {
+		log.Println(err)
+		os.Exit(1)
+	}
+
+	if err := clusterStatus.Start(ctx); err != nil {
+		log.Println(err)
+		os.Exit(1)
+	}
+
+	syncer := pauser.New(log.WithField("subsystem", "syncer"), clientset, promClient, clusterStatus, config.Checks)
 	// to support gracefull shutdown
 	srvChan := make(chan bool, 1)
 	go serveMetrics(ctx, log, metricsReg, healthz, srvChan)
@@ -186,4 +196,17 @@ func (h *Healthz) handle(rw http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(rw).Encode(h)
 
 	h.lock.RUnlock()
+}
+
+func configureClusterStatus(config *Config, log *logrus.Entry) (*clusterstatus.Client, error) {
+	brokers := strings.Split(os.Getenv("KAFKA_BROKERS"), ",")
+	tlsConfig, err := clusterstatus.TLSConfigFromFiles(
+		os.Getenv("KAFKA_CERTIFICATE_PATH"),
+		os.Getenv("KAFKA_PRIVATE_KEY_PATH"),
+		os.Getenv("KAFKA_CA_PATH"),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return clusterstatus.New(brokers, tlsConfig, config.KafkaTopic, config.Checks.DependsOnCluster, log)
 }

@@ -2,72 +2,66 @@ package clusterstatus
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"os"
+	"sync"
 	"time"
 
 	"github.com/Shopify/sarama"
+	"github.com/sirupsen/logrus"
 )
 
-type Data struct {
-	OldestVersion string    `json:"oldestVersion"`
-	NodesReady    bool      `json:"nodesReady"`
-	CanaryRunning *bool     `json:"canaryRunning"`
-	CephHealty    *bool     `json:"cephHealty"`
-	InternalErr   bool      `json:"internalErr"`
-	LastRun       time.Time `json:"lastRun"`
-}
-
-func (d *Data) Encode() ([]byte, error) {
-	return json.Marshal(d)
-}
-
-func (d *Data) Length() int {
-	b,err := d.Encode()
-	if err != nil {
-		return 0
-	}
-	return len(b)
-}
-
-func (d *Data) AllOK() bool {
-	if !d.NodesReady || d.InternalErr {
-		return false
-	}
-	if d.CanaryRunning != nil && !*d.CanaryRunning {
-		return false
-	}
-	if d.CephHealty != nil && !*d.CephHealty {
-		return false
-	}
-
-	return true
-}
-
 type Informer interface {
-	SendStatus(context.Context, Data) error
-	ReceiveStatus() (Data, bool)
+	SendStatus(context.Context, Status) error
+	ReceiveStatus() (Status, bool)
 }
 
 type Client struct {
+	topic    string
 	producer sarama.SyncProducer
+	consumer sarama.Consumer
+	log      *logrus.Entry
+	cluster  string
+
+	lastStatus struct {
+		sync.Mutex
+		data     Status
+		received time.Time
+	}
 }
 
-func New() (*Client, error) {
+func New(bootstrapURL []string, tlsConfig *tls.Config, topic, cluster string, log *logrus.Entry) (*Client, error) {
 	config := sarama.NewConfig()
+	config.Net.TLS.Enable = tlsConfig != nil
+	config.Net.TLS.Config = tlsConfig
+	config.Version = sarama.V2_6_0_0
 	config.Producer.Return.Successes = true
-	//producer, err := sarama.NewAsyncProducer( []string{"localhost:29092"}, config )
-	producer, err := sarama.NewSyncProducer([]string{"localhost:29092"}, config)
+	config.ClientID, _ = os.Hostname()
+
+	producer, err := sarama.NewSyncProducer(bootstrapURL, config)
 	if err != nil {
 		return nil, fmt.Errorf("new producer failed: %w", err)
 	}
-	return &Client{producer: producer}, nil
+
+	consumer, err := sarama.NewConsumer(bootstrapURL, config)
+	if err != nil {
+		return nil, fmt.Errorf("new consumer failed: %w", err)
+	}
+	return &Client{
+		producer: producer,
+		consumer: consumer,
+		topic:    topic,
+		cluster:  cluster,
+		log:      log,
+	}, nil
 }
 
-func (c *Client) SendStatus(ctx context.Context, data Data) error {
+func (c *Client) SendStatus(ctx context.Context, data Status) error {
 	message := sarama.ProducerMessage{
-		Topic:     "aura.flatcar-pauser",
-		Value:     &data,
+		Topic: "aura.flatcar-pauser",
+		Value: &data,
 	}
 	_, _, err := c.producer.SendMessage(&message)
 	if err != nil {
@@ -76,8 +70,49 @@ func (c *Client) SendStatus(ctx context.Context, data Data) error {
 	return nil
 }
 
-func (c *Client) ReceiveStatus() (Data, bool) {
-	return Data{}, false
+func (c *Client) ReceiveStatus() (Status, bool) {
+	c.lastStatus.Lock()
+	defer c.lastStatus.Unlock()
+
+	if c.lastStatus.received.IsZero() || c.lastStatus.received.Before(time.Now().Add(-30*time.Minute)) {
+		return Status{}, false
+	}
+
+	return c.lastStatus.data, true
+}
+
+func (c *Client) Start(ctx context.Context) error {
+	consumer, err := c.consumer.ConsumePartition(c.topic, 0, sarama.OffsetNewest)
+	if err != nil {
+		return err
+	}
+
+	go c.consume(ctx, consumer)
+	return nil
+}
+
+func (c *Client) consume(ctx context.Context, consumer sarama.PartitionConsumer) {
+	for {
+		select {
+		case msg := <-consumer.Messages():
+			var data Status
+			if err := json.Unmarshal(msg.Value, &data); err != nil {
+				c.log.WithError(err).Warn("kafka message unmarshal")
+			}
+
+			if data.Cluster == c.cluster {
+				c.lastStatus.Lock()
+				c.lastStatus.data = data
+				c.lastStatus.received = msg.Timestamp
+				c.lastStatus.Unlock()
+			}
+		case err := <-consumer.Errors():
+			c.log.WithError(err).Error("kafka consume")
+		case <-ctx.Done():
+			consumer.AsyncClose()
+			return
+		}
+	}
 }
 
 //type KafkaTLS struct {

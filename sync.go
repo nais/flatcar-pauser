@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/nais/flatcar-pauser/clusterstatus"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/common/model"
 	"github.com/sirupsen/logrus"
@@ -21,16 +21,17 @@ import (
 )
 
 type Checks struct {
-	DisableCanary bool `yaml:"disableCanary"`
-	DisableCeph   bool `yaml:"disableCeph"`
+	DisableCanary    bool   `yaml:"disableCanary"`
+	DisableCeph      bool   `yaml:"disableCeph"`
+	DependsOnCluster string `yaml:"dependsOnCluster"`
 }
 
 type Syncer struct {
-	checksConfig Checks
-	client       kubernetes.Interface
-	promClient   PromClient
-	log          *logrus.Entry
-	dependsOnURL string
+	checksConfig  Checks
+	client        kubernetes.Interface
+	promClient    PromClient
+	log           *logrus.Entry
+	clusterStatus clusterstatus.Informer
 
 	oldestVersion string
 	nodesReady    bool
@@ -40,13 +41,13 @@ type Syncer struct {
 	lastRun       time.Time
 }
 
-func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, dependsOnURL string, checks Checks) *Syncer {
+func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, clusterStatus clusterstatus.Informer, checks Checks) *Syncer {
 	return &Syncer{
-		client:       client,
-		promClient:   promClient,
-		log:          log,
-		dependsOnURL: dependsOnURL,
-		checksConfig: checks,
+		client:        client,
+		promClient:    promClient,
+		log:           log,
+		clusterStatus: clusterStatus,
+		checksConfig:  checks,
 	}
 }
 
@@ -73,7 +74,7 @@ func (s *Syncer) Run(ctx context.Context) {
 	}
 }
 
-func (s *Syncer) Handle(rw http.ResponseWriter, r *http.Request) {
+func (s *Syncer) publishStatus(ctx context.Context) error {
 	var (
 		canaryRunning *bool
 		cephHealty    *bool
@@ -84,7 +85,7 @@ func (s *Syncer) Handle(rw http.ResponseWriter, r *http.Request) {
 	if !s.checksConfig.DisableCeph {
 		cephHealty = &s.cephHealty
 	}
-	data := Data{
+	data := clusterstatus.Status{
 		OldestVersion: s.oldestVersion,
 		NodesReady:    s.nodesReady,
 		CanaryRunning: canaryRunning,
@@ -93,7 +94,7 @@ func (s *Syncer) Handle(rw http.ResponseWriter, r *http.Request) {
 		LastRun:       s.lastRun,
 	}
 
-	json.NewEncoder(rw).Encode(data)
+	return s.clusterStatus.SendStatus(ctx, data)
 }
 
 var regImageVersion = regexp.MustCompile(`(\d+\.\d+\.\d+)`)
@@ -102,7 +103,12 @@ func (s *Syncer) run(ctx context.Context) error {
 	if err := s.checkCluster(ctx); err != nil {
 		return err
 	}
-	if s.dependsOnURL == "" {
+
+	if err := s.publishStatus(ctx); err != nil {
+		return err
+	}
+
+	if s.checksConfig.DependsOnCluster == "" {
 		return nil
 	}
 
@@ -162,24 +168,8 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 }
 
 func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
-	req, err := http.NewRequest("GET", s.dependsOnURL, nil)
-	if err != nil {
-		return "", err
-	}
-	req = req.WithContext(ctx)
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	data := Data{}
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		return "", err
-	}
-
-	if !data.AllOK() {
+	data, ok := s.clusterStatus.ReceiveStatus()
+	if !ok || !data.AllOK() {
 		return "", fmt.Errorf("depends on cluster not OK")
 	}
 
