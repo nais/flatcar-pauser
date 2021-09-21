@@ -44,6 +44,7 @@ jobs:
           APIKEY: ${{ secrets.NAIS_DEPLOY_APIKEY }}
           CLUSTER: dev-fss
           RESOURCE: nais.yaml
+          TEAM: aura
   # nais-yaml:
   #   name: Release to nais-yaml
   #   runs-on: ubuntu-latest
