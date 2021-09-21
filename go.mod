@@ -7,9 +7,7 @@ require (
 	k8s.io/api v0.22.1
 	k8s.io/apimachinery v0.22.1
 	k8s.io/client-go v0.22.1
-)
-
-require (
+	github.com/Shopify/sarama v1.29.1
 	github.com/davecgh/go-spew v1.1.1
 	github.com/prometheus/client_golang v1.11.0
 	github.com/prometheus/common v0.26.0

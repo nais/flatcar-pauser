@@ -20,29 +20,6 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-type Data struct {
-	OldestVersion string    `json:"oldestVersion"`
-	NodesReady    bool      `json:"nodesReady"`
-	CanaryRunning *bool     `json:"canaryRunning"`
-	CephHealty    *bool     `json:"cephHealty"`
-	InternalErr   bool      `json:"internalErr"`
-	LastRun       time.Time `json:"lastRun"`
-}
-
-func (d *Data) AllOK() bool {
-	if !d.NodesReady || d.InternalErr {
-		return false
-	}
-	if d.CanaryRunning != nil && !*d.CanaryRunning {
-		return false
-	}
-	if d.CephHealty != nil && !*d.CephHealty {
-		return false
-	}
-
-	return true
-}
-
 type Checks struct {
 	DisableCanary bool `yaml:"disableCanary"`
 	DisableCeph   bool `yaml:"disableCeph"`

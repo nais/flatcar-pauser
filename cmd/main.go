@@ -28,7 +28,9 @@ type Config struct {
 	PrometheusURL string        `yaml:"prometheusURL"`
 	Checks        pauser.Checks `yaml:"checks"`
 	DependsOnURL  string        `yaml:"dependsOnURL"`
+	Kafka         Kafka         `yaml:"kafka"`
 }
+
 
 func main() {
 	configFile := flag.String("config", "/var/run/secrets/flatcar-pauser.yaml", "Configuration")
