@@ -17,4 +17,4 @@ spec:
     replication: 3
     retentionBytes: -1
     retentionHours: 1
-  pool: {{ pool }}
+  pool: nav-infrastructure
