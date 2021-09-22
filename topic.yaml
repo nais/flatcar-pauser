@@ -1,0 +1,20 @@
+apiVersion: kafka.nais.io/v1
+kind: Topic
+metadata:
+  labels:
+    team: aura
+  name: flatcar-updater
+  namespace: aura
+spec:
+  acl:
+    - access: write
+      application: flatcar-updater
+      team: aura
+  config:
+    cleanupPolicy: delete
+    minimumInSyncReplicas: 2
+    partitions: 1
+    replication: 3
+    retentionBytes: -1
+    retentionHours: 1
+  pool: {{ pool }}
