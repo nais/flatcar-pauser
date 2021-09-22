@@ -39,6 +39,14 @@ type Syncer struct {
 	cephHealty    bool
 	internalErr   bool
 	lastRun       time.Time
+
+	statusMetric *prometheus.GaugeVec
+}
+
+type NodeMetricData struct {
+	name string
+	version string
+	status string
 }
 
 func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, clusterStatus clusterstatus.Informer, checks Checks) *Syncer {
@@ -48,6 +56,11 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 		log:           log,
 		clusterStatus: clusterStatus,
 		checksConfig:  checks,
+		statusMetric: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Namespace:   "flatcar-pauser",
+			Subsystem:   "node",
+			Name:        "status",
+		}, []string{"name", "status", "version"}),
 	}
 }
 
@@ -228,9 +241,9 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 				}
 			}
 		}
-
 		current = oldest(current, matches[0])
 	}
+
 	s.oldestVersion = current
 	s.nodesReady = nodesReady
 	return nil
