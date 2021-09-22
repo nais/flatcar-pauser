@@ -80,6 +80,8 @@ spec:
   replicas:
     max: 1
     min: 1
+  kafka:
+    pool: nav-infrastructure
   filesFrom:
     - secret: "flatcar-pauser"
       mountPath: "/var/run/secrets/"
