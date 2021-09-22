@@ -43,7 +43,7 @@ jobs:
           APIKEY: ${{ secrets.NAIS_DEPLOY_APIKEY }}
           CLUSTER: prod-gcp
           RESOURCE: topic.yaml
-          VAR: pool=nav-infrastructure,retention_hours=1
+          TEAM: aura
   #deploy-to-dev:
   #  name: Deploy app to dev
   #  needs: build
