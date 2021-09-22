@@ -12,6 +12,7 @@ stringData:
       disableCanary: true
     prometheusURL: ""
     dependsOnURL: ""
+    kafkaTopic: aura.flatcar-pauser
 
 ---
 apiVersion: rbac.authorization.k8s.io/v1

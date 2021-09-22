@@ -3,12 +3,12 @@ kind: Topic
 metadata:
   labels:
     team: aura
-  name: flatcar-updater
+  name: flatcar-pauser
   namespace: aura
 spec:
   acl:
     - access: readwrite
-      application: flatcar-updater
+      application: flatcar-pauser
       team: aura
   config:
     cleanupPolicy: delete
