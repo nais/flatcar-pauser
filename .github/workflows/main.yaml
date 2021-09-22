@@ -32,19 +32,31 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push the Docker image
         run: docker build --pull --tag ${IMAGE} . && docker push ${IMAGE}
-  deploy-to-dev:
-    name: Deploy app to dev
-    needs: build
+  deploy-topic:
+    name: Deploy topic
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - name: Deploy to dev-fss
+      - uses: actions/checkout@v1
+      - name: deploy to prod-gcp on nav-infrastructure
         uses: nais/deploy/actions/deploy@v1
         env:
           APIKEY: ${{ secrets.NAIS_DEPLOY_APIKEY }}
-          CLUSTER: dev-fss
-          RESOURCE: nais.yaml
-          TEAM: aura
+          CLUSTER: prod-gcp
+          RESOURCE: topic.yaml
+          VAR: pool=nav-infrastructure,retention_hours=1
+  #deploy-to-dev:
+  #  name: Deploy app to dev
+  #  needs: build
+  #  runs-on: ubuntu-latest
+  #  steps:
+  #    - uses: actions/checkout@v2
+  #    - name: Deploy to dev-fss
+  #      uses: nais/deploy/actions/deploy@v1
+  #      env:
+  #        APIKEY: ${{ secrets.NAIS_DEPLOY_APIKEY }}
+  #        CLUSTER: dev-fss
+  #        RESOURCE: nais.yaml
+  #        TEAM: aura
   # nais-yaml:
   #   name: Release to nais-yaml
   #   runs-on: ubuntu-latest
