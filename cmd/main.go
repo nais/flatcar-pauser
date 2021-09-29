@@ -63,6 +63,7 @@ func main() {
 	}
 
 	metricsReg := prometheus.NewRegistry()
+	metricsReg.MustRegister(pauser.CephHealthyGague, pauser.CanaryRunningGauge)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

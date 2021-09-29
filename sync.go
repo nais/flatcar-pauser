@@ -255,7 +255,13 @@ func (s *Syncer) checkCanary(ctx context.Context) error {
 			break
 		}
 	}
+
 	s.canaryRunning = running
+	if s.canaryRunning {
+		CanaryRunningGauge.Set(1)
+	} else {
+		CanaryRunningGauge.Set(0)
+	}
 	return nil
 }
 
@@ -282,6 +288,7 @@ func (s *Syncer) checkCeph(ctx context.Context) error {
 	}
 
 	s.cephHealty = float64(val[0].Value) == 0
+	CephHealthyGague.Set(float64(val[0].Value))
 	return nil
 }
 
