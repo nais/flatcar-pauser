@@ -62,7 +62,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	metricsReg := prometheus.NewRegistry()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -94,6 +93,11 @@ func main() {
 	}
 
 	syncer := pauser.New(log.WithField("subsystem", "syncer"), clientset, promClient, clusterStatus, config.Checks)
+	metricsReg := prometheus.NewRegistry()
+	if err := syncer.Registry(metricsReg); err != nil {
+		log.Println(err)
+		os.Exit(1)
+	}
 	// to support gracefull shutdown
 	srvChan := make(chan bool, 1)
 	go serveMetrics(ctx, log, metricsReg, healthz, srvChan)
