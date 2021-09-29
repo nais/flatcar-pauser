@@ -20,6 +20,10 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
+const (
+	namespace = "flatcar-pauser"
+)
+
 type Checks struct {
 	DisableCanary    bool   `yaml:"disableCanary"`
 	DisableCeph      bool   `yaml:"disableCeph"`
@@ -39,6 +43,10 @@ type Syncer struct {
 	cephHealty    bool
 	internalErr   bool
 	lastRun       time.Time
+
+	canaryRunningGauge prometheus.Gauge
+	cephHealthyGauge   prometheus.Gauge
+	nodesReadyGauge    *prometheus.GaugeVec
 }
 
 func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, clusterStatus clusterstatus.Informer, checks Checks) *Syncer {
@@ -48,10 +56,35 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 		log:           log,
 		clusterStatus: clusterStatus,
 		checksConfig:  checks,
+		canaryRunningGauge: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name:      "canary_running",
+			Namespace: namespace,
+			Help:      "deploy canary status",
+		}),
+		cephHealthyGauge: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name:      "ceph_healthy",
+			Namespace: namespace,
+			Help:      "ceph health status",
+		}),
+		nodesReadyGauge: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name:      "nodes_ready",
+			Namespace: namespace,
+			Help:      "all nodes ready",
+		},
+			[]string{"oldest_version"}),
 	}
 }
 
 func (s Syncer) Registry(registerer prometheus.Registerer) error {
+	if err := registerer.Register(s.canaryRunningGauge); err != nil {
+		return err
+	}
+	if err := registerer.Register(s.cephHealthyGauge); err != nil {
+		return err
+	}
+	if err := registerer.Register(s.nodesReadyGauge); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -233,6 +266,12 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 
 	s.oldestVersion = current
 	s.nodesReady = nodesReady
+	if nodesReady {
+		s.nodesReadyGauge.WithLabelValues(current).Add(1)
+	} else {
+		s.nodesReadyGauge.WithLabelValues(current).Add(0)
+	}
+
 	return nil
 }
 
@@ -258,9 +297,9 @@ func (s *Syncer) checkCanary(ctx context.Context) error {
 
 	s.canaryRunning = running
 	if s.canaryRunning {
-		CanaryRunningGauge.Set(1)
+		s.canaryRunningGauge.Set(1)
 	} else {
-		CanaryRunningGauge.Set(0)
+		s.canaryRunningGauge.Set(0)
 	}
 	return nil
 }
@@ -288,7 +327,7 @@ func (s *Syncer) checkCeph(ctx context.Context) error {
 	}
 
 	s.cephHealty = float64(val[0].Value) == 0
-	CephHealthyGague.Set(float64(val[0].Value))
+	s.cephHealthyGauge.Set(float64(val[0].Value))
 	return nil
 }
 
