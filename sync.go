@@ -46,7 +46,8 @@ type Syncer struct {
 
 	canaryRunningGauge prometheus.Gauge
 	cephHealthyGauge   prometheus.Gauge
-	nodesReadyGauge    *prometheus.GaugeVec
+	nodesReadyGauge     *prometheus.GaugeVec
+	dependsOnReadyGauge *prometheus.GaugeVec
 }
 
 func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, clusterStatus clusterstatus.Informer, checks Checks) *Syncer {
@@ -72,6 +73,12 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 			Help:      "all nodes ready",
 		},
 			[]string{"oldest_version"}),
+		dependsOnReadyGauge: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name:      "depends_on_ready",
+			Namespace: namespace,
+			Help:      "is depends-on cluster ready",
+		},
+			[]string{"depends_on"}),
 	}
 }
 
@@ -83,6 +90,9 @@ func (s Syncer) Registry(registerer prometheus.Registerer) error {
 		return err
 	}
 	if err := registerer.Register(s.nodesReadyGauge); err != nil {
+		return err
+	}
+	if err := registerer.Register(s.dependsOnReadyGauge); err != nil {
 		return err
 	}
 	return nil
@@ -203,9 +213,10 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
 	data, ok := s.clusterStatus.ReceiveStatus()
 	if !ok || !data.AllOK() {
+		s.dependsOnReadyGauge.WithLabelValues(s.checksConfig.DependsOnCluster).Set(0)
 		return "", fmt.Errorf("depends on cluster not OK")
 	}
-
+	s.dependsOnReadyGauge.WithLabelValues(s.checksConfig.DependsOnCluster).Set(1)
 	return data.OldestVersion, nil
 }
 
