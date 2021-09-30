@@ -338,7 +338,12 @@ func (s *Syncer) checkCeph(ctx context.Context) error {
 	}
 
 	s.cephHealty = float64(val[0].Value) == 0
-	s.cephHealthyGauge.Set(float64(val[0].Value))
+	if float64(val[0].Value) == 0 {
+		s.cephHealthyGauge.Set(1)
+	} else {
+		s.cephHealthyGauge.Set(0)
+	}
+
 	return nil
 }
 
