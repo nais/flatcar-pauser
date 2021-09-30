@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	namespace = "flatcar-pauser"
+	namespace = "flatcar_pauser"
 )
 
 type Checks struct {
