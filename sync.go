@@ -267,9 +267,9 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 	s.oldestVersion = current
 	s.nodesReady = nodesReady
 	if nodesReady {
-		s.nodesReadyGauge.WithLabelValues(current).Add(1)
+		s.nodesReadyGauge.WithLabelValues(current).Set(1)
 	} else {
-		s.nodesReadyGauge.WithLabelValues(current).Add(0)
+		s.nodesReadyGauge.WithLabelValues(current).Set(0)
 	}
 
 	return nil
