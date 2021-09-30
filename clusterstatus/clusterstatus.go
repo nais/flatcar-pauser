@@ -63,6 +63,7 @@ func (c *Client) SendStatus(ctx context.Context, data Status) error {
 		Topic: "aura.flatcar-pauser",
 		Value: &data,
 	}
+	c.log.Infof("produce: %v", data)
 	_, _, err := c.producer.SendMessage(&message)
 	if err != nil {
 		return fmt.Errorf("send message failed: %w", err)
@@ -99,6 +100,8 @@ func (c *Client) consume(ctx context.Context, consumer sarama.PartitionConsumer)
 			if err := json.Unmarshal(msg.Value, &data); err != nil {
 				c.log.WithError(err).Warn("kafka message unmarshal")
 			}
+
+			c.log.Infof("consume: %v", data)
 
 			if data.Cluster == c.cluster {
 				c.lastStatus.Lock()
