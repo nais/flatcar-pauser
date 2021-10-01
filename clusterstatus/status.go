@@ -10,7 +10,7 @@ type Status struct {
 	OldestVersion string    `json:"oldestVersion"`
 	NodesReady    bool      `json:"nodesReady"`
 	CanaryRunning *bool     `json:"canaryRunning"`
-	CephHealty    *bool     `json:"cephHealty"`
+	CephHealthy   *bool     `json:"cephHealthy"`
 	InternalErr   bool      `json:"internalErr"`
 	LastRun       time.Time `json:"lastRun"`
 }
@@ -34,7 +34,7 @@ func (s *Status) AllOK() bool {
 	if s.CanaryRunning != nil && !*s.CanaryRunning {
 		return false
 	}
-	if s.CephHealty != nil && !*s.CephHealty {
+	if s.CephHealthy != nil && !*s.CephHealthy {
 		return false
 	}
 

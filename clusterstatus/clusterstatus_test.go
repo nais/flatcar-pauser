@@ -27,7 +27,7 @@ func TestProducingMessage(t *testing.T) {
 		OldestVersion: "1.2.3",
 		NodesReady:    false,
 		CanaryRunning: boolPtr(true),
-		CephHealty:    boolPtr(false),
+		CephHealthy:   boolPtr(false),
 		InternalErr:   false,
 		LastRun:       time.Now(),
 	}

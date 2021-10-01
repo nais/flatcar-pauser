@@ -44,8 +44,8 @@ type Syncer struct {
 	internalErr   bool
 	lastRun       time.Time
 
-	canaryRunningGauge prometheus.Gauge
-	cephHealthyGauge   prometheus.Gauge
+	canaryRunningGauge  prometheus.Gauge
+	cephHealthyGauge    prometheus.Gauge
 	nodesReadyGauge     *prometheus.GaugeVec
 	dependsOnReadyGauge *prometheus.GaugeVec
 }
@@ -132,7 +132,7 @@ func (s *Syncer) publishStatus(ctx context.Context) error {
 		OldestVersion: s.oldestVersion,
 		NodesReady:    s.nodesReady,
 		CanaryRunning: canaryRunning,
-		CephHealty:    cephHealty,
+		CephHealthy:   cephHealty,
 		InternalErr:   s.internalErr,
 		LastRun:       s.lastRun,
 	}
@@ -256,7 +256,7 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 	}
 
 	current := ""
-	nodesReady := false
+	nodesReady := true
 	for _, node := range nodes.Items {
 		matches := regImageVersion.FindStringSubmatch(node.Status.NodeInfo.OSImage)
 		if len(matches) == 0 {
@@ -264,14 +264,15 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 			continue
 		}
 
-		if !nodesReady {
-			for _, con := range node.Status.Conditions {
-				if con.Type == v1.NodeReady && con.Status == v1.ConditionTrue {
-					nodesReady = true
-					break
-				}
+		//if !nodesReady {
+		for _, con := range node.Status.Conditions {
+			s.log.Infof("%v - %v: %v", node.Name, con.Type, con.Status)
+			if con.Type == v1.NodeReady && con.Status != v1.ConditionTrue {
+				nodesReady = false
+				break
 			}
 		}
+		//}
 		current = oldest(current, matches[0])
 	}
 
