@@ -47,13 +47,13 @@ jobs:
         uses: actions/checkout@v2
         with:
           repository: navikt/nais-yaml
-          token: ${{ secrets.NAIS_YAML_TOKEN }}
+          token: ${{ secrets.SRVNAIS_REPO_PUSH_PAT }}
           path: nais-yaml
       - name: Update nais-yaml
         run: |
           cd nais-yaml
-          git config user.name "NAIS deploy pipeline"
-          git config user.email "aura@nav.no"
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
           sed -E -i "s#image: ghcr.io/${{ github.repository }}:.+#image: ${IMAGE}#" vars/global.yaml
           git add .
           git --no-pager diff --cached
