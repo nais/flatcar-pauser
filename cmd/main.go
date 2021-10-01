@@ -125,6 +125,8 @@ func readConfig(file string, log *logrus.Entry) *Config {
 		os.Exit(1)
 	}
 
+	log.Infof("depends-on-cluster: %s", cfg.Checks.DependsOnCluster)
+
 	return cfg
 }
 
