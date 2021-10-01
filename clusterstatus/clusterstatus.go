@@ -102,6 +102,7 @@ func (c *Client) consume(ctx context.Context, consumer sarama.PartitionConsumer)
 			}
 
 			c.log.Infof("consume: %v", data)
+			c.log.Infof("cluster: %s, version: %s", data.Cluster, data.OldestVersion)
 
 			if data.Cluster == c.cluster {
 				c.lastStatus.Lock()
