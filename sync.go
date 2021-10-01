@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -37,6 +38,7 @@ type Syncer struct {
 	log           *logrus.Entry
 	clusterStatus clusterstatus.Informer
 
+	cluster       string
 	oldestVersion string
 	nodesReady    bool
 	canaryRunning bool
@@ -56,6 +58,7 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 		client:        client,
 		promClient:    promClient,
 		log:           log,
+		cluster:       os.Getenv("NAIS_CLUSTER_NAME"),
 		clusterStatus: clusterStatus,
 		checksConfig:  checks,
 		canaryRunningGauge: prometheus.NewGauge(prometheus.GaugeOpts{
@@ -144,6 +147,7 @@ func (s *Syncer) publishStatus(ctx context.Context) error {
 		CephHealthy:   cephHealty,
 		InternalErr:   s.internalErr,
 		LastRun:       s.lastRun,
+		Cluster:       s.cluster,
 	}
 
 	return s.clusterStatus.SendStatus(ctx, data)
