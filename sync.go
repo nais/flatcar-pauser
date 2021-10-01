@@ -221,7 +221,9 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 
 func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
 	data, ok := s.clusterStatus.ReceiveStatus()
-	if !ok || !data.AllOK() {
+	s.log.Infof("data: %v", data)
+
+	if !ok || !data.AllOK(s.checksConfig) {
 		s.dependsOnReadyGauge.WithLabelValues(s.checksConfig.DependsOnCluster).Set(0)
 		return "", fmt.Errorf("depends on cluster not OK")
 	}
