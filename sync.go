@@ -48,6 +48,7 @@ type Syncer struct {
 	cephHealthyGauge    prometheus.Gauge
 	nodesReadyGauge     *prometheus.GaugeVec
 	dependsOnReadyGauge *prometheus.GaugeVec
+	internalErrorGauge  prometheus.Gauge
 }
 
 func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, clusterStatus clusterstatus.Informer, checks Checks) *Syncer {
@@ -79,6 +80,11 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 			Help:      "is depends-on cluster ready",
 		},
 			[]string{"depends_on"}),
+		internalErrorGauge: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name:      "internal_error",
+			Namespace: namespace,
+			Help:      "internal error in flatcar-updater",
+		}),
 	}
 }
 
@@ -93,6 +99,9 @@ func (s Syncer) Registry(registerer prometheus.Registerer) error {
 		return err
 	}
 	if err := registerer.Register(s.dependsOnReadyGauge); err != nil {
+		return err
+	}
+	if err := registerer.Register(s.internalErrorGauge); err != nil {
 		return err
 	}
 	return nil
@@ -240,10 +249,12 @@ func (s *Syncer) checkCluster(ctx context.Context) error {
 			errmsg = append(errmsg, err.Error())
 		}
 		s.internalErr = true
+		s.internalErrorGauge.Set(1)
 		return fmt.Errorf("run error: %v", strings.Join(errmsg, ", "))
 	}
 
 	s.internalErr = false
+	s.internalErrorGauge.Set(0)
 	return nil
 }
 
