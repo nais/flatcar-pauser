@@ -3,8 +3,6 @@ package clusterstatus
 import (
 	"encoding/json"
 	"time"
-
-	pauser "github.com/nais/flatcar-pauser"
 )
 
 type Status struct {
@@ -29,15 +27,15 @@ func (s *Status) Length() int {
 	return len(b)
 }
 
-func (s *Status) AllOK(cfg pauser.Checks) bool {
+func (s *Status) AllOK(disableCanary, disableCeph bool) bool {
 
 	if !s.NodesReady || s.InternalErr {
 		return false
 	}
-	if !cfg.DisableCanary || s.CanaryRunning != nil && !*s.CanaryRunning {
+	if !disableCanary || s.CanaryRunning != nil && !*s.CanaryRunning {
 		return false
 	}
-	if !cfg.DisableCeph || s.CephHealthy != nil && !*s.CephHealthy {
+	if !disableCeph || s.CephHealthy != nil && !*s.CephHealthy {
 		return false
 	}
 

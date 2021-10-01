@@ -223,7 +223,7 @@ func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
 	data, ok := s.clusterStatus.ReceiveStatus()
 	s.log.Infof("data: %v", data)
 
-	if !ok || !data.AllOK(s.checksConfig) {
+	if !ok || !data.AllOK(s.checksConfig.DisableCanary, s.checksConfig.DisableCeph) {
 		s.dependsOnReadyGauge.WithLabelValues(s.checksConfig.DependsOnCluster).Set(0)
 		return "", fmt.Errorf("depends on cluster not OK")
 	}
