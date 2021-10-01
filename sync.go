@@ -278,7 +278,7 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 		//if !nodesReady {
 		for _, con := range node.Status.Conditions {
 			s.log.Infof("%v - %v: %v", node.Name, con.Type, con.Status)
-			if con.Type == v1.NodeReady && con.Status != v1.ConditionTrue {
+			if con.Type == v1.NodeReady && (con.Status == v1.ConditionUnknown || con.Status != v1.ConditionTrue) {
 				nodesReady = false
 				break
 			}
