@@ -3,6 +3,8 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'topic.yaml'
 env:
   IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
 jobs:
