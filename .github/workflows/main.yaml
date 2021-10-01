@@ -32,17 +32,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push the Docker image
         run: docker build --pull --tag ${IMAGE} . && docker push ${IMAGE}
-  deploy-topic:
-    name: Deploy topic
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v1
-      - name: deploy to prod-gcp on nav-infrastructure
-        uses: nais/deploy/actions/deploy@v1
-        env:
-          APIKEY: ${{ secrets.NAIS_DEPLOY_APIKEY }}
-          CLUSTER: prod-gcp
-          RESOURCE: topic.yaml
   #deploy-to-dev:
   #  name: Deploy app to dev
   #  needs: build
