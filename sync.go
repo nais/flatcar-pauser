@@ -2,6 +2,7 @@ package pauser
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -195,9 +196,10 @@ func (s *Syncer) run(ctx context.Context) error {
 	return nil
 }
 
+
+
 func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error {
 	const annotation = "flatcar-linux-update.v1.flatcar-linux.net/reboot-paused"
-
 	_, ok := node.Annotations[annotation]
 	if !ok && !paused {
 		return nil
@@ -206,15 +208,29 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 		return nil
 	}
 
-	var patch []byte
+	patch := struct {
+		Op    string `json:"op"`
+		Path  string `json:"path"`
+		Value string `json:"value"`
+	}{}
+
+	patch.Op = "replace"
+	patch.Path = fmt.Sprintf("/metadata/annotations/%s", strings.Replace(annotation, "/", "~1", -1))
+
 	if paused {
-		patch = []byte(`[{"op": "replace", "path": "/metadata/annotations/flatcar-linux-update.v1.flatcar-linux.net~1reboot-paused", "value": "true"}]`)
+		patch.Value = "true"
 	} else {
-		patch = []byte(`[{"op": "replace", "path": "/metadata/annotations/flatcar-linux-update.v1.flatcar-linux.net~1reboot-paused", "value": "false"}]`)
+		patch.Value = "false"
 	}
 
+	patchBytes, err := json.Marshal(patch)
+	if err != nil {
+		return err
+	}
+
+
 	s.log.Infof("Patching node %s with paused %s", node.Name, patch)
-	_, err := s.client.CoreV1().Nodes().Patch(ctx, node.Name, types.JSONPatchType, patch, metav1.PatchOptions{})
+	_, err = s.client.CoreV1().Nodes().Patch(ctx, node.Name, types.JSONPatchType, patchBytes, metav1.PatchOptions{})
 	return err
 }
 
