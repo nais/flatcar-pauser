@@ -118,37 +118,3 @@ func (c *Client) consume(ctx context.Context, consumer sarama.PartitionConsumer)
 		}
 	}
 }
-
-//type KafkaTLS struct {
-//	CAPath          string `json:"ca-path"`
-//	CertificatePath string `json:"certificate-path"`
-//	PrivateKeyPath  string `json:"private-key-path"`
-//}
-//
-//type Kafka struct {
-//	Brokers       []string `json:"brokers"`
-//	TLS           KafkaTLS `json:"tls"`
-//	Topic         string   `json:"topic"`
-//	GroupIDPrefix string   `json:"group-id-prefix"`
-//}
-//
-//func kafkaConfig(cfg *config.Config, subsystem string, callback consumer.Callback) (*consumer.Config, error) {
-//	tlsConfig, err := tlsutil.TLSConfigFromFiles(
-//		cfg.Kafka.TLS.CertificatePath,
-//		cfg.Kafka.TLS.PrivateKeyPath,
-//		cfg.Kafka.TLS.CAPath,
-//	)
-//	if err != nil {
-//		return nil, err
-//	}
-//	return &consumer.Config{
-//		Brokers:           cfg.Kafka.Brokers,
-//		Callback:          callback,
-//		GroupID:           cfg.Kafka.GroupIDPrefix + "/" + subsystem,
-//		MaxProcessingTime: time.Second * 3,
-//		Logger:            log.StandardLogger(),
-//		RetryInterval:     time.Second * 30,
-//		TlsConfig:         tlsConfig,
-//		Topic:             cfg.Kafka.Topic,
-//	}, nil
-//}
