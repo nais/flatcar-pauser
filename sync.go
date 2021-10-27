@@ -156,23 +156,28 @@ func (s *Syncer) publishStatus(ctx context.Context) error {
 var regImageVersion = regexp.MustCompile(`(\d+\.\d+\.\d+)`)
 
 func (s *Syncer) run(ctx context.Context) error {
+	s.log.Infof("running cluster checks")
 	if err := s.checkCluster(ctx); err != nil {
 		return err
 	}
 
+	s.log.Infof("publish status to kafka")
 	if err := s.publishStatus(ctx); err != nil {
 		return err
 	}
 
+	s.log.Infof("checks if dependsOnCluster[%s] is set", s.checksConfig.DependsOnCluster)
 	if s.checksConfig.DependsOnCluster == "" {
 		return nil
 	}
 
 	dependsOnVersion, err := s.checkDependsOn(ctx)
+	s.log.Infof("depends-on-version is %s", dependsOnVersion)
 	if err != nil {
 		return err
 	}
 
+	s.log.Infof("fetching nodes")
 	nodes, err := s.client.CoreV1().Nodes().List(ctx, metav1.ListOptions{
 		Limit: 1000,
 	})
@@ -219,6 +224,7 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 	if err != nil {
 		return err
 	}
+	s.log.Infof("Patching node %s with paused %v", node.Name, data)
 	_, err = s.client.CoreV1().Nodes().Patch(ctx, node.Name, types.JSONPatchType, data, metav1.PatchOptions{})
 	return err
 }
