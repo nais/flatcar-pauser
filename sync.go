@@ -229,7 +229,8 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 	}
 
 
-	s.log.Infof("Patching node %s with paused %s", node.Name, patch)
+
+	s.log.Infof("Patching node %s with paused %s", node.Name, patchBytes)
 	_, err = s.client.CoreV1().Nodes().Patch(ctx, node.Name, types.JSONPatchType, patchBytes, metav1.PatchOptions{})
 	return err
 }
