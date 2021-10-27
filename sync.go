@@ -216,7 +216,7 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 		}
 	} else {
 		patch.Metadata.Annotations = map[string]interface{}{
-			annotation: nil,
+			annotation: "false",
 		}
 	}
 
@@ -224,7 +224,7 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 	if err != nil {
 		return err
 	}
-	s.log.Infof("Patching node %s with paused %v", node.Name, data)
+	s.log.Infof("Patching node %s with paused %s", node.Name, data)
 	_, err = s.client.CoreV1().Nodes().Patch(ctx, node.Name, types.JSONPatchType, data, metav1.PatchOptions{})
 	return err
 }
