@@ -208,9 +208,9 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 
 	var patch []byte
 	if paused {
-		patch = []byte(`[{"op": "replace", "path": "/metadata/annotations/flatcar-linux-update.v1.flatcar-linux.net~1reboot-paused\", "value": "true"}]`)
+		patch = []byte(`[{"op": "replace", "path": "/metadata/annotations/flatcar-linux-update.v1.flatcar-linux.net~1reboot-paused", "value": "true"}]`)
 	} else {
-		patch = []byte(`[{"op": "replace", "path": "/metadata/annotations/flatcar-linux-update.v1.flatcar-linux.net~1reboot-paused\", "value": "false"}]`)
+		patch = []byte(`[{"op": "replace", "path": "/metadata/annotations/flatcar-linux-update.v1.flatcar-linux.net~1reboot-paused", "value": "false"}]`)
 	}
 
 	s.log.Infof("Patching node %s with paused %s", node.Name, patch)
