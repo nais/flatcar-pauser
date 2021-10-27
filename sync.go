@@ -204,11 +204,20 @@ type JsonPatch struct {
 
 func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error {
 	const annotation = "flatcar-linux-update.v1.flatcar-linux.net/reboot-paused"
-	_, ok := node.Annotations[annotation]
+	rebootPaused, ok := node.Annotations[annotation]
 	if !ok && !paused {
 		return nil
 	}
 	if ok && paused {
+		return nil
+	}
+
+	rebootPausedBool, err := strconv.ParseBool(rebootPaused)
+	if err != nil {
+		return err
+	}
+
+	if  rebootPausedBool == paused {
 		return nil
 	}
 
