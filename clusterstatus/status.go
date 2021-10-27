@@ -27,15 +27,15 @@ func (s *Status) Length() int {
 	return len(b)
 }
 
-func (s *Status) AllOK(disableCanary, disableCeph bool) bool {
+func (s *Status) AllOK() bool {
 
 	if !s.NodesReady || s.InternalErr {
 		return false
 	}
-	if !disableCanary || s.CanaryRunning != nil && !*s.CanaryRunning {
+	if s.CanaryRunning != nil && !*s.CanaryRunning {
 		return false
 	}
-	if !disableCeph || s.CephHealthy != nil && !*s.CephHealthy {
+	if s.CephHealthy != nil && !*s.CephHealthy {
 		return false
 	}
 
