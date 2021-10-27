@@ -187,7 +187,10 @@ func (s *Syncer) run(ctx context.Context) error {
 
 	paused := !isNewer(dependsOnVersion, s.oldestVersion)
 	for _, node := range nodes.Items {
-		s.patchNode(ctx, node, paused)
+		err := s.patchNode(ctx, node, paused)
+		if err != nil {
+			s.log.WithError(err).Errorf("patching node %s failed", node.Name)
+		}
 	}
 
 	return nil
