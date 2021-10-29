@@ -46,11 +46,12 @@ type Syncer struct {
 	internalErr   bool
 	lastRun       time.Time
 
-	canaryRunningGauge  prometheus.Gauge
-	cephHealthyGauge    prometheus.Gauge
-	nodesReadyGauge     *prometheus.GaugeVec
-	dependsOnReadyGauge *prometheus.GaugeVec
-	internalErrorGauge  prometheus.Gauge
+	canaryRunningGauge       prometheus.Gauge
+	cephHealthyGauge         prometheus.Gauge
+	nodesReadyGauge          *prometheus.GaugeVec
+	dependsOnReadyGauge      *prometheus.GaugeVec
+	internalErrorGauge       prometheus.Gauge
+	lastReceivedMessageGauge prometheus.Gauge
 }
 
 func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, clusterStatus clusterstatus.Informer, checks Checks) *Syncer {
@@ -88,6 +89,11 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 			Namespace: namespace,
 			Help:      "internal error in flatcar-updater",
 		}),
+		lastReceivedMessageGauge:  prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "last_received_message",
+			Namespace: namespace,
+			Help: "last received kafka message",
+		}),
 	}
 }
 
@@ -105,6 +111,9 @@ func (s Syncer) Registry(registerer prometheus.Registerer) error {
 		return err
 	}
 	if err := registerer.Register(s.internalErrorGauge); err != nil {
+		return err
+	}
+	if err := registerer.Register(s.lastReceivedMessageGauge); err != nil {
 		return err
 	}
 	return nil
@@ -217,7 +226,7 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 		return err
 	}
 
-	if  rebootPausedBool == paused {
+	if rebootPausedBool == paused {
 		return nil
 	}
 
@@ -245,6 +254,9 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
 	data, ok := s.clusterStatus.ReceiveStatus()
 	s.log.Infof("data: %v", data)
+	if ok {
+		s.lastReceivedMessageGauge.SetToCurrentTime()
+	}
 
 	if !ok || !data.AllOK() {
 		s.dependsOnReadyGauge.WithLabelValues(s.checksConfig.DependsOnCluster).Set(0)
