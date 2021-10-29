@@ -83,7 +83,7 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 			Namespace: namespace,
 			Help:      "is depends-on cluster ready",
 		},
-			[]string{"depends_on"}),
+			[]string{"depends_on", "oldest_version"}),
 		internalErrorGauge: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name:      "internal_error",
 			Namespace: namespace,
@@ -259,10 +259,10 @@ func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
 	}
 
 	if !ok || !data.AllOK() {
-		s.dependsOnReadyGauge.WithLabelValues(s.checksConfig.DependsOnCluster).Set(0)
+		s.dependsOnReadyGauge.WithLabelValues(s.checksConfig.DependsOnCluster, data.OldestVersion).Set(0)
 		return "", fmt.Errorf("depends on cluster not OK")
 	}
-	s.dependsOnReadyGauge.WithLabelValues(s.checksConfig.DependsOnCluster).Set(1)
+	s.dependsOnReadyGauge.WithLabelValues(s.checksConfig.DependsOnCluster, data.OldestVersion).Set(1)
 	return data.OldestVersion, nil
 }
 
