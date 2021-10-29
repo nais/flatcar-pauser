@@ -51,7 +51,7 @@ type Syncer struct {
 	nodesReadyGauge          *prometheus.GaugeVec
 	dependsOnReadyGauge      *prometheus.GaugeVec
 	internalErrorGauge       prometheus.Gauge
-	lastReceivedMessageGauge prometheus.Gauge
+	lastReceivedMessageGauge *prometheus.GaugeVec
 }
 
 func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, clusterStatus clusterstatus.Informer, checks Checks) *Syncer {
@@ -89,11 +89,12 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 			Namespace: namespace,
 			Help:      "internal error in flatcar-updater",
 		}),
-		lastReceivedMessageGauge:  prometheus.NewGauge(prometheus.GaugeOpts{
+		lastReceivedMessageGauge:  prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "last_received_message",
 			Namespace: namespace,
 			Help: "last received kafka message",
-		}),
+		},
+			[]string{"depends_on"}),
 	}
 }
 
@@ -255,7 +256,7 @@ func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
 	data, ok := s.clusterStatus.ReceiveStatus()
 	s.log.Infof("data: %v", data)
 	if ok {
-		s.lastReceivedMessageGauge.SetToCurrentTime()
+		s.lastReceivedMessageGauge.WithLabelValues(s.checksConfig.DependsOnCluster).SetToCurrentTime()
 	}
 
 	if !ok || !data.AllOK() {
