@@ -22,7 +22,9 @@ import (
 )
 
 const (
-	namespace = "flatcar_pauser"
+	namespace         = "flatcar_pauser"
+	JSONPATCH_REPLACE = "replace"
+	JSONPATCH_ADD     = "add"
 )
 
 type Checks struct {
@@ -89,10 +91,10 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 			Namespace: namespace,
 			Help:      "internal error in flatcar-updater",
 		}),
-		lastReceivedMessageGauge:  prometheus.NewGaugeVec(prometheus.GaugeOpts{
-			Name: "last_received_message",
+		lastReceivedMessageGauge: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name:      "last_received_message",
 			Namespace: namespace,
-			Help: "last received kafka message",
+			Help:      "last received kafka message",
 		},
 			[]string{"depends_on"}),
 	}
@@ -217,6 +219,11 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 	rebootPaused, ok := node.Annotations[annotation]
 	s.log.Infof("Node: %s, rebootPaused: %s, ok: %v", node.Name, rebootPaused, ok)
 	if !ok && !paused {
+		patch := createPatch(JSONPATCH_ADD, annotation, paused)
+		err := s.patch(ctx, node, patch)
+		if err != nil {
+			return err
+		}
 		return nil
 	}
 	if ok && paused {
@@ -232,17 +239,16 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 		return nil
 	}
 
-	patch := make([]JsonPatch, 1)
+	patch := createPatch(JSONPATCH_REPLACE, annotation, paused)
 
-	patch[0].Op = "replace"
-	patch[0].Path = fmt.Sprintf("/metadata/annotations/%s", strings.Replace(annotation, "/", "~1", -1))
-
-	if paused {
-		patch[0].Value = "true"
-	} else {
-		patch[0].Value = "false"
+	err = s.patch(ctx, node, patch)
+	if err != nil {
+		return err
 	}
+	return nil
+}
 
+func (s *Syncer) patch(ctx context.Context, node v1.Node, patch []JsonPatch) error {
 	patchBytes, err := json.Marshal(patch)
 	if err != nil {
 		return err
@@ -429,4 +435,18 @@ func isNewer(a, b string) bool {
 	}
 
 	return false
+}
+
+func createPatch(operation, annotation string, paused bool) []JsonPatch {
+	patch := make([]JsonPatch, 1)
+
+	patch[0].Op = operation
+	patch[0].Path = fmt.Sprintf("/metadata/annotations/%s", strings.Replace(annotation, "/", "~1", -1))
+
+	if paused {
+		patch[0].Value = "true"
+	} else {
+		patch[0].Value = "false"
+	}
+	return patch
 }

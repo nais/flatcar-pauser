@@ -1,15 +1,31 @@
 package pauser
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/davecgh/go-spew/spew"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestReg(t *testing.T) {
 	matches := regImageVersion.FindStringSubmatch("Flatcar Container Linux by Kinvolk 2905.2.3 (Oklo)")
 
 	spew.Dump(matches)
+}
+
+func TestCreatePatch(t *testing.T) {
+	const annotation = "flatcar-linux-update.v1.flatcar-linux.net/reboot-paused"
+	paused := true
+	patch := createPatch(JSONPATCH_ADD, annotation, paused)
+
+	assert.Equal(t, JSONPATCH_ADD, patch[0].Op)
+	assert.Equal(t, "/metadata/annotations/flatcar-linux-update.v1.flatcar-linux.net~1reboot-paused", patch[0].Path)
+	testPaused, err := strconv.ParseBool(patch[0].Value)
+	if err != nil {
+		t.Error(err)
+	}
+	assert.Equal(t, paused, testPaused)
 }
 
 func TestOldest(t *testing.T) {
