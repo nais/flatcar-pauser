@@ -198,6 +198,7 @@ func (s *Syncer) run(ctx context.Context) error {
 	}
 
 	paused := !isNewer(dependsOnVersion, s.oldestVersion)
+	s.log.Infof("annotation should be set to %t", paused)
 	for _, node := range nodes.Items {
 		err := s.patchNode(ctx, node, paused)
 		if err != nil {
@@ -231,12 +232,6 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 		} else {
 			rebootPaused = "false"
 		}
-	}
-	if !paused {
-		return nil
-	}
-	if ok && paused {
-		return nil
 	}
 
 	rebootPausedBool, err := strconv.ParseBool(rebootPaused)
