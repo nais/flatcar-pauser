@@ -226,6 +226,11 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 		if err != nil {
 			return err
 		}
+		if paused {
+			rebootPaused = "true"
+		} else {
+			rebootPaused = "false"
+		}
 	}
 	if !paused {
 		return nil
