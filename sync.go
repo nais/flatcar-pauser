@@ -218,12 +218,16 @@ func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error
 	const annotation = "flatcar-linux-update.v1.flatcar-linux.net/reboot-paused"
 	rebootPaused, ok := node.Annotations[annotation]
 	s.log.Infof("Node: %s, rebootPaused: %s, ok: %v", node.Name, rebootPaused, ok)
-	if !ok && !paused {
+	if !ok {
+		s.log.Infof("annotation not set. patching node %s with %b", node.Name, paused)
 		patch := createPatch(JSONPATCH_ADD, annotation, paused)
+		s.log.Infof("created patch: %v", patch)
 		err := s.patch(ctx, node, patch)
 		if err != nil {
 			return err
 		}
+	}
+	if !paused {
 		return nil
 	}
 	if ok && paused {
