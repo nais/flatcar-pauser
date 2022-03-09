@@ -270,6 +270,7 @@ func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
 		s.lastReceivedMessageGauge.WithLabelValues(s.checksConfig.DependsOnCluster).SetToCurrentTime()
 	}
 
+	s.dependsOnReadyGauge.Reset()
 	if !ok || !data.AllOK() {
 		s.dependsOnReadyGauge.WithLabelValues(s.checksConfig.DependsOnCluster, data.OldestVersion).Set(0)
 		return "", fmt.Errorf("depends on cluster not OK")
@@ -324,7 +325,7 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 			continue
 		}
 
-		//if !nodesReady {
+		// if !nodesReady {
 		for _, con := range node.Status.Conditions {
 			s.log.Infof("%v - %v: %v", node.Name, con.Type, con.Status)
 			if con.Type == v1.NodeReady && (con.Status == v1.ConditionUnknown || con.Status != v1.ConditionTrue) {
