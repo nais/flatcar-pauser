@@ -1,0 +1,20 @@
+apiVersion: nais.io/v1alpha1
+kind: Application
+metadata:
+  labels:
+    team: aura
+  name: {{ .Release.Name }}
+spec:
+  image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+  port: 3000
+  prometheus:
+    enabled: true
+    path: /metrics
+  replicas:
+    max: 1
+    min: 1
+  kafka:
+    pool: "{{ .Values.kafka.pool }}"
+  filesFrom:
+    - secret: "{{ .Release.Name }}"
+      mountPath: "/var/run/secrets/"

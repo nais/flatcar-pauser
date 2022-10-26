@@ -1,0 +1,18 @@
+alert:
+  enabled: true
+
+image:
+  repository: "ghcr.io/nais/flatcar-pauser/flatcar-pauser"
+  tag: "main"
+
+clusterName: ""
+dependsOnCluster: ""
+disableCanary: false
+disableCeph: true
+
+kafka:
+  pool: "nav-infrastructure"
+  topic: "aura.flatcar-pauser"
+
+prometheus:
+  url: "http://nais-prometheus-server.nais"
