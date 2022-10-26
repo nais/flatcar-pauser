@@ -2,7 +2,7 @@ alert:
   enabled: true
 
 image:
-  repository: "ghcr.io/nais/flatcar-pauser/flatcar-pauser"
+  repository: "europe-north1-docker.pkg.dev/nais-io/nais/images/flatcar-pauser"
   tag: "main"
 
 clusterName: ""

@@ -13,7 +13,7 @@ jobs:
     permissions:
       contents: "read"
       id-token: "write"
-    name: build and push
+    name: build and push to artifact registry
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
