@@ -9,6 +9,9 @@ spec:
   acl:
     - access: readwrite
       application: flatcar-pauser
+      team: nais-system
+    - access: readwrite
+      application: flatcar-pauser
       team: aura
   config:
     cleanupPolicy: delete
