@@ -10,6 +10,9 @@ spec:
         - alert: flatcar-pauser missing status for 10 minutes from "{{ .Values.dependsOnCluster }}"
           expr: flatcar_pauser_last_received_message < time() - 10 * 60 * 60
           for: 5m
+          labels:
+            namespace: nais-system
+            severity: warning
           annotations:
             consequence: "No updates being processed"
             action: "Check flatcar-pauser in {{ .Values.dependsOnCluster }} and kafka connection"
@@ -21,6 +24,9 @@ spec:
           # adding the two time series will not return anything if oldest_version labels don't match
           expr: absent(count(flatcar_pauser_nodes_ready) by (oldest_version) + count(flatcar_pauser_depends_on_ready) by (oldest_version))
           for: 12h
+          labels:
+            namespace: nais-system
+            severity: warning
           annotations:
             consequence: "No updates being processed"
             action: Check nodes upgrade status and flatcar-pauser status
