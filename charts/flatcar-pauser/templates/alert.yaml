@@ -17,8 +17,6 @@ spec:
             consequence: "No updates being processed"
             action: "Check flatcar-pauser in {{ .Values.dependsOnCluster }} and kafka connection"
             summary: "Flatcar-pauser hasn't received status from {{ .Values.dependsOnCluster }} for 10 minutes"
-          labels:
-            severity: critical
 {{ if ne .Values.clusterName "ci-fss" }}
         - alert: flatcar version mismatch
           # adding the two time series will not return anything if oldest_version labels don't match
@@ -31,7 +29,5 @@ spec:
             consequence: "No updates being processed"
             action: Check nodes upgrade status and flatcar-pauser status
             summary: Flatcar upgrade has taken more than 12 hours / No metrics from `flatcar-pauser`
-          labels:
-            severity: critical
 {{ end }}
 {{ end }}
