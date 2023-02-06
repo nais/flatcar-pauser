@@ -15,7 +15,7 @@ spec:
             severity: warning
           annotations:
             consequence: "No updates being processed"
-            action: "Check flatcar-pauser in {{ .Values.dependsOnCluster }} and kafka connection"
+            action: "Check flatcar-pauser in {{ .Values.clusterName }} and {{ .Values.dependsOnCluster }} for kafka connection failure"
             summary: "Flatcar-pauser hasn't received status from {{ .Values.dependsOnCluster }} for 10 minutes"
 {{ if ne .Values.clusterName "ci-fss" }}
         - alert: flatcar version mismatch
