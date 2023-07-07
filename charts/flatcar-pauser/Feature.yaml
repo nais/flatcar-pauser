@@ -1,0 +1,23 @@
+dependencies:
+  - allOf:
+      - naiserator
+      - monitoring
+      - nais-system
+environmentKinds:
+  - onprem
+values:
+  clusterName:
+    displayName: Cluster name
+    computed:
+      template: '"{{ .Env.name }}"'
+  dependsOnCluster:
+    description: Cluster to evaluate against
+    displayName: Depends on cluster
+    config:
+      type: string
+  image.tag:
+    description: flatcar-pauser image
+    displayName: Image tag
+    required: true
+    config:
+      type: string

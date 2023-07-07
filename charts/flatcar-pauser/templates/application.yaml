@@ -3,9 +3,9 @@ kind: Application
 metadata:
   labels:
     team: aura
-  name: {{ .Release.Name }}
+  name: "{{ .Release.Name }}"
 spec:
-  image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+  image: "{{ .Values.image.repository }}:{{ .Chart.Version }}"
   port: 3000
   prometheus:
     enabled: true

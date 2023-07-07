@@ -353,7 +353,7 @@ func (s *Syncer) checkCanary(ctx context.Context) error {
 		return nil
 	}
 
-	rs, err := s.client.AppsV1().ReplicaSets("aura").List(ctx, metav1.ListOptions{
+	rs, err := s.client.AppsV1().ReplicaSets("nais-verification").List(ctx, metav1.ListOptions{
 		LabelSelector: "app=nais-deploy-canary",
 	})
 	if err != nil {
