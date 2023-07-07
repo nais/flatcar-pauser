@@ -8,8 +8,7 @@ on:
       - "Dockerfile"
       - "docker-compose.yaml"
       - "topic.yaml"
-      - "charts/**"
-      - ".github/workflows/build_and_push_chart.yaml"
+
 env:
   NAME: flatcar-pauser
   IMAGE_REPOSITORY: oci://europe-north1-docker.pkg.dev/nais-io/nais
