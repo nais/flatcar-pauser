@@ -66,6 +66,11 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 		cluster:       os.Getenv("NAIS_CLUSTER_NAME"),
 		clusterStatus: clusterStatus,
 		checksConfig:  checks,
+		nodesUpgradingGauge: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name:      "nodes_upgrading",
+			Namespace: namespace,
+			Help:      "are nodes upgrading",
+		}),
 		canaryRunningGauge: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name:      "canary_running",
 			Namespace: namespace,
