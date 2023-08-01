@@ -126,6 +126,9 @@ func (s Syncer) Registry(registerer prometheus.Registerer) error {
 	if err := registerer.Register(s.lastReceivedMessageGauge); err != nil {
 		return err
 	}
+	if err := registerer.Register(s.nodesUpgradingGauge); err != nil {
+		return err
+	}
 	return nil
 }
 
