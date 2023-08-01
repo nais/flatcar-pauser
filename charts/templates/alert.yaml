@@ -2,7 +2,7 @@
 apiVersion: monitoring.coreos.com/v1alpha1
 kind: AlertmanagerConfig
 metadata:
-  name: "{{ .Release.Name }}"-nais-alerts-info
+  name: "{{ .Release.Name }}-nais-alerts-info"
   namespace: nais-system
 spec:
   receivers:
@@ -12,13 +12,13 @@ spec:
         key: apiUrl
         name: monitoring-nais-slack-config
       channel: nais-alerts-info
-      color: '{{ template "slack.color" . }}'
+      color: {{ "'{{ template \"slack.color\" . }}'" }}
       httpConfig:
         proxyURL: http://webproxy.nais:8088
       iconEmoji: ':flatcar:'
       sendResolved: true
-      text: '{{ template "slack.text" . }}'
-      title: '{{ template "slack.title" . }}'
+      text: {{ "'{{ template \"slack.text\" . }}'" }}
+      title: {{ "'{{ template \"slack.title\" . }}'" }}
       username: {{ .Release.Name }}
   route:
     groupBy:
