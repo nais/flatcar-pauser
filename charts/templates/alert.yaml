@@ -33,7 +33,7 @@ spec:
       name: alert_type
       value: custom
     - matchType: =
-      name: {{ .Release.Name }}
+      name: flatcar_pauser
       value: nais-alerts-info
     receiver: monitoring-nais-slack-receiver
     repeatInterval: 2h
@@ -58,13 +58,13 @@ spec:
             action: "Check flatcar-pauser in {{ .Values.clusterName }} and {{ .Values.dependsOnCluster }} for kafka connection failure"
             summary: "Flatcar-pauser hasn't received status from {{ .Values.dependsOnCluster }} for 10 minutes"
         - alert: node upgrade in progress
-          expr: flatcar_pauser_upgrade_in_progress == 1
+          expr: flatcar_pauser_nodes_upgrading == 1
           for: 1m
           labels:
             namespace: nais-system
             severity: info
             alert_type: custom
-            {{ .Release.Name }}: nais-alerts-info
+            flatcar_pauser: nais-alerts-info
           annotations:
             summary: "Node upgrade in progress"
 {{ if ne .Values.clusterName "ci-fss" }}
