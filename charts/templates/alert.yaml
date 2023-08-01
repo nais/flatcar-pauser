@@ -1,4 +1,44 @@
 {{ if .Values.alert.enabled }}
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: "{{ .Release.Name }}"-nais-alerts-info
+  namespace: nais-system
+spec:
+  receivers:
+  - name: monitoring-nais-slack-receiver
+    slackConfigs:
+    - apiURL:
+        key: apiUrl
+        name: monitoring-nais-slack-config
+      channel: nais-alerts-info
+      color: '{{ template "slack.color" . }}'
+      httpConfig:
+        proxyURL: http://webproxy.nais:8088
+      iconEmoji: ':flatcar:'
+      sendResolved: true
+      text: '{{ template "slack.text" . }}'
+      title: '{{ template "slack.title" . }}'
+      username: {{ .Release.Name }}
+  route:
+    groupBy:
+    - alertname
+    groupInterval: 5m
+    groupWait: 10s
+    matchers:
+    - matchType: =
+      name: namespace
+      value: nais-system
+    - matchType: =
+      name: alert_type
+      value: custom
+    - matchType: =
+      name: {{ .Release.Name }}
+      value: nais-alerts-info
+    receiver: monitoring-nais-slack-receiver
+    repeatInterval: 2h
+---
+
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -17,6 +57,16 @@ spec:
             consequence: "No updates being processed"
             action: "Check flatcar-pauser in {{ .Values.clusterName }} and {{ .Values.dependsOnCluster }} for kafka connection failure"
             summary: "Flatcar-pauser hasn't received status from {{ .Values.dependsOnCluster }} for 10 minutes"
+        - alert: node upgrade in progress
+          expr: flatcar_pauser_upgrade_in_progress == 1
+          for: 1m
+          labels:
+            namespace: nais-system
+            severity: info
+            alert_type: custom
+            {{ .Release.Name }}: nais-alerts-info
+          annotations:
+            summary: "Node upgrade in progress"
 {{ if ne .Values.clusterName "ci-fss" }}
         - alert: flatcar version mismatch
           # adding the two time series will not return anything if oldest_version labels don't match
