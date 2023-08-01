@@ -40,17 +40,19 @@ type Syncer struct {
 	log           *logrus.Entry
 	clusterStatus clusterstatus.Informer
 
-	cluster       string
-	oldestVersion string
-	nodesReady    bool
-	canaryRunning bool
-	cephHealty    bool
-	internalErr   bool
-	lastRun       time.Time
+	cluster        string
+	oldestVersion  string
+	nodesReady     bool
+	canaryRunning  bool
+	cephHealty     bool
+	internalErr    bool
+	nodesUpgrading bool
+	lastRun        time.Time
 
 	canaryRunningGauge       prometheus.Gauge
 	cephHealthyGauge         prometheus.Gauge
 	nodesReadyGauge          *prometheus.GaugeVec
+	nodesUpgradingGauge      prometheus.Gauge
 	dependsOnReadyGauge      *prometheus.GaugeVec
 	internalErrorGauge       prometheus.Gauge
 	lastReceivedMessageGauge *prometheus.GaugeVec
@@ -318,6 +320,8 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 
 	current := ""
 	nodesReady := true
+	nodesUpgrading := false
+
 	for _, node := range nodes.Items {
 		matches := regImageVersion.FindStringSubmatch(node.Status.NodeInfo.OSImage)
 		if len(matches) == 0 {
@@ -334,11 +338,24 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 			}
 		}
 		//}
+
+		if node.Annotations["flatcar-linux-update.v1.flatcar-linux.net/reboot-paused"] == "false" && node.Annotations["flatcar-linux-update.v1.flatcar-linux.net/status"] == "UPDATE_STATUS_UPDATED_NEED_REBOOT" {
+			nodesUpgrading = true
+		}
+
 		current = oldest(current, matches[0])
 	}
 
 	s.oldestVersion = current
 	s.nodesReady = nodesReady
+	s.nodesUpgrading = nodesUpgrading
+
+	if s.nodesUpgrading {
+		s.nodesUpgradingGauge.Set(1)
+	} else {
+		s.nodesUpgradingGauge.Set(0)
+	}
+
 	if nodesReady {
 		s.nodesReadyGauge.WithLabelValues(current).Set(1)
 	} else {
