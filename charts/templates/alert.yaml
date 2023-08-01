@@ -19,7 +19,7 @@ spec:
       sendResolved: true
       text: {{ "'{{ template \"slack.text\" . }}'" }}
       title: {{ "'{{ template \"slack.title\" . }}'" }}
-      username: {{ .Release.Name }}
+      username: "{{ .Release.Name }} - {{ .Values.clusterName }}"
   route:
     groupBy:
     - alertname
@@ -62,11 +62,11 @@ spec:
           for: 1m
           labels:
             namespace: nais-system
-            severity: info
+            severity: warning
             alert_type: custom
             flatcar_pauser: nais-alerts-info
           annotations:
-            summary: "Node upgrade in progress"
+            summary: "Node upgrade in progress in {{ .Values.clusterName }}  "
 {{ if ne .Values.clusterName "ci-fss" }}
         - alert: flatcar version mismatch
           # adding the two time series will not return anything if oldest_version labels don't match
