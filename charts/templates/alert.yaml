@@ -58,8 +58,8 @@ spec:
             action: "Check flatcar-pauser in {{ .Values.clusterName }} and {{ .Values.dependsOnCluster }} for kafka connection failure"
             summary: "Flatcar-pauser hasn't received status from {{ .Values.dependsOnCluster }} for 10 minutes"
         - alert: node upgrade in progress
-          expr: flatcar_pauser_nodes_upgrading == 1
-          for: 1m
+          expr: sum(flatcar_pauser_nodes_upgrading) > 0
+          for: 2m
           labels:
             namespace: nais-system
             severity: warning
