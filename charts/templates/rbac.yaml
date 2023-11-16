@@ -10,6 +10,12 @@ rules:
     verbs:
       - list
       - patch
+  - apiGroups:
+      - apps
+    resources:
+      - replicasets
+    verbs:
+      - list
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -18,32 +24,6 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: "{{ .Release.Name }}"
-subjects:
-  - kind: ServiceAccount
-    name: "{{ .Release.Name }}"
-    namespace: "{{ .Release.Namespace }}"
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: "{{ .Release.Name }}"
-  namespace: "{{ .Release.Namespace }}"
-rules:
-  - apiGroups:
-      - "apps/v1"
-    resources:
-      - replicasets
-    verbs:
-      - list
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: "{{ .Release.Name }}"
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
   name: "{{ .Release.Name }}"
 subjects:
   - kind: ServiceAccount
