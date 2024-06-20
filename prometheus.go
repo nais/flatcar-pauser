@@ -12,7 +12,7 @@ import (
 // PromClient is a subset of the official prometheus API interface
 type PromClient interface {
 	// Query performs a query for the given time.
-	Query(ctx context.Context, query string, ts time.Time) (model.Value, v1.Warnings, error)
+	Query(ctx context.Context, query string, ts time.Time, opts ...v1.Option) (model.Value, v1.Warnings, error)
 }
 
 func NewPrometheus(apiURL string) (PromClient, error) {

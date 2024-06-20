@@ -62,7 +62,6 @@ func main() {
 		os.Exit(1)
 	}
 
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 

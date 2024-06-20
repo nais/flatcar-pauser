@@ -8,7 +8,6 @@ stringData:
   flatcar-pauser.yaml: |
     ---
     checks:
-      disableCeph: true
       disableCanary: true
     prometheusURL: ""
     dependsOnURL: ""

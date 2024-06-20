@@ -13,7 +13,6 @@ import (
 
 	"github.com/nais/flatcar-pauser/clusterstatus"
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/common/model"
 	"github.com/sirupsen/logrus"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,7 +28,6 @@ const (
 
 type Checks struct {
 	DisableCanary    bool   `yaml:"disableCanary"`
-	DisableCeph      bool   `yaml:"disableCeph"`
 	DependsOnCluster string `yaml:"dependsOnCluster"`
 }
 
@@ -44,13 +42,11 @@ type Syncer struct {
 	oldestVersion  string
 	nodesReady     bool
 	canaryRunning  bool
-	cephHealty     bool
 	internalErr    bool
 	nodesUpgrading bool
 	lastRun        time.Time
 
 	canaryRunningGauge       prometheus.Gauge
-	cephHealthyGauge         prometheus.Gauge
 	nodesReadyGauge          *prometheus.GaugeVec
 	nodesUpgradingGauge      prometheus.Gauge
 	dependsOnReadyGauge      *prometheus.GaugeVec
@@ -75,11 +71,6 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 			Name:      "canary_running",
 			Namespace: namespace,
 			Help:      "deploy canary status",
-		}),
-		cephHealthyGauge: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name:      "ceph_healthy",
-			Namespace: namespace,
-			Help:      "ceph health status",
 		}),
 		nodesReadyGauge: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name:      "nodes_ready",
@@ -109,9 +100,6 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 
 func (s Syncer) Registry(registerer prometheus.Registerer) error {
 	if err := registerer.Register(s.canaryRunningGauge); err != nil {
-		return err
-	}
-	if err := registerer.Register(s.cephHealthyGauge); err != nil {
 		return err
 	}
 	if err := registerer.Register(s.nodesReadyGauge); err != nil {
@@ -154,19 +142,14 @@ func (s *Syncer) Run(ctx context.Context) {
 func (s *Syncer) publishStatus(ctx context.Context) error {
 	var (
 		canaryRunning *bool
-		cephHealty    *bool
 	)
 	if !s.checksConfig.DisableCanary {
 		canaryRunning = &s.canaryRunning
-	}
-	if !s.checksConfig.DisableCeph {
-		cephHealty = &s.cephHealty
 	}
 	data := clusterstatus.Status{
 		OldestVersion: s.oldestVersion,
 		NodesReady:    s.nodesReady,
 		CanaryRunning: canaryRunning,
-		CephHealthy:   cephHealty,
 		InternalErr:   s.internalErr,
 		LastRun:       s.lastRun,
 		Cluster:       s.cluster,
@@ -293,7 +276,6 @@ func (s *Syncer) checkCluster(ctx context.Context) error {
 	checks := []func(context.Context) error{
 		s.checkNodes,
 		s.checkCanary,
-		s.checkCeph,
 	}
 
 	errors := []error{}
@@ -399,38 +381,6 @@ func (s *Syncer) checkCanary(ctx context.Context) error {
 	} else {
 		s.canaryRunningGauge.Set(0)
 	}
-	return nil
-}
-
-func (s *Syncer) checkCeph(ctx context.Context) error {
-	if s.checksConfig.DisableCeph {
-		return nil
-	}
-
-	value, _, err := s.promClient.Query(ctx, "ceph_health_status", time.Now())
-	if err != nil {
-		return err
-	}
-
-	if value == nil {
-		s.cephHealty = true
-		return nil
-	}
-
-	val, ok := value.(model.Vector)
-	if !ok {
-		s.log.Errorf("Cast issue with prom metric from %T", value)
-		s.cephHealty = false
-		return nil
-	}
-
-	s.cephHealty = float64(val[0].Value) == 0
-	if float64(val[0].Value) == 0 {
-		s.cephHealthyGauge.Set(1)
-	} else {
-		s.cephHealthyGauge.Set(0)
-	}
-
 	return nil
 }
 
