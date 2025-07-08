@@ -14,7 +14,7 @@ spec:
       channel: nais-alerts-info
       color: {{ "'{{ template \"slack.color\" . }}'" }}
       httpConfig:
-        proxyURL: http://webproxy.nais:8088
+        proxyUrl: http://webproxy.nais:8088
       iconEmoji: ':flatcar:'
       sendResolved: true
       text: {{ "'{{ template \"slack.text\" . }}'" }}
