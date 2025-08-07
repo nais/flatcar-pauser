@@ -4,8 +4,6 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    reviewers:
-      - "nais/features-dependabot-reviewer"
     groups:
       gh:
         patterns:
@@ -14,8 +12,6 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    reviewers:
-      - "nais/features-dependabot-reviewer"
     groups:
       docker:
         patterns:
@@ -24,8 +20,6 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    reviewers:
-      - "nais/features-dependabot-reviewer"
     groups:
       gomod:
         patterns:
