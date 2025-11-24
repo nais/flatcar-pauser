@@ -2,7 +2,7 @@ apiVersion: nais.io/v1alpha1
 kind: Application
 metadata:
   labels:
-    team: aura
+    team: nais
   name: "{{ .Release.Name }}"
 spec:
   image: "{{ .Values.image.repository }}:{{ .Chart.Version }}"

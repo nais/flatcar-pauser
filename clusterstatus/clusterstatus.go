@@ -60,7 +60,7 @@ func New(bootstrapURL []string, tlsConfig *tls.Config, topic, cluster string, lo
 
 func (c *Client) SendStatus(ctx context.Context, data Status) error {
 	message := sarama.ProducerMessage{
-		Topic: "aura.flatcar-pauser",
+		Topic: "nais.flatcar-pauser",
 		Value: &data,
 	}
 	c.log.Infof("produce: %v", data)

@@ -2,9 +2,9 @@ apiVersion: kafka.nais.io/v1
 kind: Topic
 metadata:
   labels:
-    team: aura
+    team: nais
   name: flatcar-pauser
-  namespace: aura
+  namespace: nais
 spec:
   acl:
     - access: readwrite

@@ -11,7 +11,7 @@ disableCanary: false
 
 kafka:
   pool: "nav-infrastructure"
-  topic: "aura.flatcar-pauser"
+  topic: "nais.flatcar-pauser"
 
 prometheus:
   url: "http://nais-prometheus-server.nais"

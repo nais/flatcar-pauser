@@ -12,7 +12,7 @@ import (
 )
 
 func TestProducingMessage(t *testing.T) {
-	client, err := New([]string{"localhost:29092"}, nil, "aura.flatcar-pauser", "local", logrus.NewEntry(logrus.StandardLogger()))
+	client, err := New([]string{"localhost:29092"}, nil, "nais.flatcar-pauser", "local", logrus.NewEntry(logrus.StandardLogger()))
 	if err != nil {
 		t.Fatal(err)
 	}
