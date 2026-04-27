@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -110,12 +111,16 @@ func main() {
 }
 
 func readConfig(file string, log *logrus.Entry) *Config {
-	f, err := os.OpenFile(file, os.O_RDONLY, 0644)
+	f, err := os.Open(filepath.Clean(file))
 	if err != nil {
 		log.Error(err)
 		os.Exit(1)
 	}
-	defer f.Close()
+	defer func() {
+		if err := f.Close(); err != nil {
+			log.WithError(err).Warn("failed to close config file")
+		}
+	}()
 
 	cfg := &Config{}
 	dec := yaml.NewDecoder(f)
@@ -141,9 +146,14 @@ func serveMetrics(ctx context.Context, log *logrus.Entry, reg *prometheus.Regist
 	http.HandleFunc("/isready", healthz.handle)
 	http.HandleFunc("/isalive", healthz.handle)
 	srv := http.Server{
-		Addr: ":3000",
+		Addr:              ":3000",
+		ReadHeaderTimeout: 5 * time.Second,
 	}
-	go srv.ListenAndServe()
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.WithError(err).Error("metrics server failed")
+		}
+	}()
 	<-ctx.Done()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
