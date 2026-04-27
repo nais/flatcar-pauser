@@ -1,0 +1,22 @@
+[tools]
+go = "1.26.2"
+"go:golang.org/x/vuln/cmd/govulncheck" = "latest"
+"go:github.com/golangci/golangci-lint/v2/cmd/golangci-lint" = "v2.2.1"
+
+[tasks.check]
+description = "Run all security checks"
+depends = ["check:vuln", "check:lint"]
+
+[tasks."check:vuln"]
+description = "Run govulncheck"
+run = "govulncheck ./..."
+
+[tasks."check:lint"]
+description = "Run golangci-lint (includes gosec)"
+run = "golangci-lint run ./..."
+
+[tasks.test]
+description = "Run tests"
+run = "go test -race ./..."
+
+

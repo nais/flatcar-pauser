@@ -421,7 +421,7 @@ func createPatch(operation, annotation string, paused bool) []JsonPatch {
 	patch := make([]JsonPatch, 1)
 
 	patch[0].Op = operation
-	patch[0].Path = fmt.Sprintf("/metadata/annotations/%s", strings.Replace(annotation, "/", "~1", -1))
+	patch[0].Path = fmt.Sprintf("/metadata/annotations/%s", strings.ReplaceAll(annotation, "/", "~1"))
 
 	if paused {
 		patch[0].Value = "true"

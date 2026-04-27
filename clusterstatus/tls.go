@@ -5,25 +5,26 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
-	"io/ioutil"
+	"os"
+	"path/filepath"
 
 	"k8s.io/client-go/util/keyutil"
 )
 
 func tlsBytesFromFiles(certPath, keyPath, caPath string) (cert, key, ca []byte, err error) {
-	cert, err = ioutil.ReadFile(certPath)
+	cert, err = os.ReadFile(filepath.Clean(certPath))
 	if err != nil {
 		err = fmt.Errorf("read TLS certificate file %s: %s", certPath, err)
 		return
 	}
 
-	key, err = ioutil.ReadFile(keyPath)
+	key, err = os.ReadFile(filepath.Clean(keyPath))
 	if err != nil {
 		err = fmt.Errorf("read TLS key file %s: %s", keyPath, err)
 		return
 	}
 
-	ca, err = ioutil.ReadFile(caPath)
+	ca, err = os.ReadFile(filepath.Clean(caPath))
 	if err != nil {
 		err = fmt.Errorf("read TLS CA certificate file %s: %s", caPath, err)
 		return
@@ -74,6 +75,7 @@ func TLSConfigFromBytes(certificate, key, ca []byte) (*tls.Config, error) {
 			},
 		},
 		RootCAs:            certpool,
+		MinVersion:         tls.VersionTLS12,
 		InsecureSkipVerify: false,
 	}, nil
 }
