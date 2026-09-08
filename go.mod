@@ -1,6 +1,6 @@
 module github.com/nais/flatcar-pauser
 
-go 1.26.7
+go 1.26.8
 
 require (
 	github.com/IBM/sarama v1.60.2
