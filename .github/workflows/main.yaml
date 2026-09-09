@@ -8,7 +8,6 @@ on:
       - main
     paths-ignore:
       - ".gitignore"
-      - "Dockerfile"
       - "docker-compose.yaml"
       - "topic.yaml"
 
