@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: "{{ .Release.Name }}-probe"
+  namespace: "{{ .Release.Namespace }}"
+  labels:
+    {{- include "charts.labels" . | nindent 4 }}
+    app.kubernetes.io/component: probe
+spec:
+  selector:
+    matchLabels:
+      {{- include "charts.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: probe
+  template:
+    metadata:
+      labels:
+        {{- include "charts.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: probe
+    spec:
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: probe
+          image: "{{ .Values.image.repository }}:{{ .Chart.Version }}"
+          args: ["probe"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /isready
+              port: 8080
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi

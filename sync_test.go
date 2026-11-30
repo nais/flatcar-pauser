@@ -1,84 +1,65 @@
 package pauser
 
 import (
-	"strconv"
+	"context"
 	"testing"
 
-	"github.com/davecgh/go-spew/spew"
-	"github.com/stretchr/testify/assert"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/sirupsen/logrus"
+	appsv1 "k8s.io/api/apps/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
 )
 
-func TestReg(t *testing.T) {
-	matches := regImageVersion.FindStringSubmatch("Flatcar Container Linux by Kinvolk 2905.2.3 (Oklo)")
-
-	spew.Dump(matches)
-}
-
-func TestCreatePatch(t *testing.T) {
-	const annotation = "flatcar-linux-update.v1.flatcar-linux.net/reboot-paused"
-	paused := true
-	patch := createPatch(JSONPATCH_ADD, annotation, paused)
-
-	assert.Equal(t, JSONPATCH_ADD, patch[0].Op)
-	assert.Equal(t, "/metadata/annotations/flatcar-linux-update.v1.flatcar-linux.net~1reboot-paused", patch[0].Path)
-	testPaused, err := strconv.ParseBool(patch[0].Value)
-	if err != nil {
-		t.Error(err)
+func probeDaemonSet(desired, ready, updated int32) *appsv1.DaemonSet {
+	return &appsv1.DaemonSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "probe",
+			Namespace: "test",
+			Labels:    map[string]string{"app.kubernetes.io/component": "probe"},
+		},
+		Status: appsv1.DaemonSetStatus{
+			DesiredNumberScheduled: desired,
+			NumberReady:            ready,
+			UpdatedNumberScheduled: updated,
+		},
 	}
-	assert.Equal(t, paused, testPaused)
 }
 
-func TestOldest(t *testing.T) {
-	tests := map[string]struct {
-		a, b, expected string
+func TestCheckWorkloads(t *testing.T) {
+	tests := []struct {
+		name  string
+		ds    *appsv1.DaemonSet
+		ready bool
 	}{
-		"a is oldest (0)": {
-			a:        "2905.2.3",
-			b:        "2906.2.3",
-			expected: "2905.2.3",
-		},
-		"a is oldest (1)": {
-			a:        "2905.2.3",
-			b:        "2905.3.3",
-			expected: "2905.2.3",
-		},
-		"a is oldest (2)": {
-			a:        "2905.2.3",
-			b:        "2905.2.4",
-			expected: "2905.2.3",
-		},
-		"b is oldest (0)": {
-			a:        "2906.2.3",
-			b:        "2905.2.3",
-			expected: "2905.2.3",
-		},
-		"b is oldest (1)": {
-			a:        "2905.3.3",
-			b:        "2905.2.3",
-			expected: "2905.2.3",
-		},
-		"b is oldest (2)": {
-			a:        "2905.2.4",
-			b:        "2905.2.3",
-			expected: "2905.2.3",
-		},
-		"a is empty": {
-			a:        "",
-			b:        "2020",
-			expected: "2020",
-		},
-		"b is empty": {
-			a:        "2020",
-			b:        "",
-			expected: "2020",
-		},
+		{name: "no daemonset", ds: nil, ready: false},
+		{name: "ready on all nodes", ds: probeDaemonSet(3, 3, 3), ready: true},
+		{name: "not ready on all nodes", ds: probeDaemonSet(3, 2, 3), ready: false},
+		{name: "old revision still rolling", ds: probeDaemonSet(3, 3, 2), ready: false},
+		{name: "schedules nowhere", ds: probeDaemonSet(0, 0, 0), ready: false},
 	}
 
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			res := oldest(tc.a, tc.b)
-			if res != tc.expected {
-				t.Errorf("expected %q, got %q", tc.expected, res)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := fake.NewSimpleClientset()
+			if tt.ds != nil {
+				client = fake.NewSimpleClientset(tt.ds)
+			}
+			s := &Syncer{
+				client:    client,
+				namespace: "test",
+				log:       logrus.NewEntry(logrus.StandardLogger()),
+				workloadsReadyGauge: prometheus.NewGauge(prometheus.GaugeOpts{
+					Name:      "workloads_ready",
+					Namespace: namespace,
+				}),
+			}
+
+			if err := s.checkWorkloads(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if s.workloadsReady != tt.ready {
+				t.Errorf("workloadsReady = %t, want %t", s.workloadsReady, tt.ready)
 			}
 		})
 	}

@@ -38,13 +38,16 @@ type Syncer struct {
 	clusterStatus clusterstatus.Informer
 
 	cluster        string
+	namespace      string
 	oldestVersion  string
 	nodesReady     bool
+	workloadsReady bool
 	internalErr    bool
 	nodesUpgrading bool
 	lastRun        time.Time
 
 	nodesReadyGauge          *prometheus.GaugeVec
+	workloadsReadyGauge      prometheus.Gauge
 	nodesUpgradingGauge      prometheus.Gauge
 	dependsOnReadyGauge      *prometheus.GaugeVec
 	internalErrorGauge       prometheus.Gauge
@@ -57,8 +60,14 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 		promClient:    promClient,
 		log:           log,
 		cluster:       os.Getenv("NAIS_CLUSTER_NAME"),
+		namespace:     ownNamespace(),
 		clusterStatus: clusterStatus,
 		checksConfig:  checks,
+		workloadsReadyGauge: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name:      "workloads_ready",
+			Namespace: namespace,
+			Help:      "probe daemonset ready on all nodes",
+		}),
 		nodesUpgradingGauge: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name:      "nodes_upgrading",
 			Namespace: namespace,
@@ -92,6 +101,9 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 
 func (s Syncer) Registry(registerer prometheus.Registerer) error {
 	if err := registerer.Register(s.nodesReadyGauge); err != nil {
+		return err
+	}
+	if err := registerer.Register(s.workloadsReadyGauge); err != nil {
 		return err
 	}
 	if err := registerer.Register(s.dependsOnReadyGauge); err != nil {
@@ -130,11 +142,12 @@ func (s *Syncer) Run(ctx context.Context) {
 
 func (s *Syncer) publishStatus(ctx context.Context) error {
 	data := clusterstatus.Status{
-		OldestVersion: s.oldestVersion,
-		NodesReady:    s.nodesReady,
-		InternalErr:   s.internalErr,
-		LastRun:       s.lastRun,
-		Cluster:       s.cluster,
+		OldestVersion:  s.oldestVersion,
+		NodesReady:     s.nodesReady,
+		WorkloadsReady: s.workloadsReady,
+		InternalErr:    s.internalErr,
+		LastRun:        s.lastRun,
+		Cluster:        s.cluster,
 	}
 
 	return s.clusterStatus.SendStatus(ctx, data)
@@ -257,6 +270,7 @@ func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
 func (s *Syncer) checkCluster(ctx context.Context) error {
 	checks := []func(context.Context) error{
 		s.checkNodes,
+		s.checkWorkloads,
 	}
 
 	errors := []error{}
@@ -334,6 +348,46 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// checkWorkloads verifies that the probe daemonset is ready on every node it
+// schedules on, including running the latest revision. After a node reboot its
+// probe pod must become ready again, which makes this a per-node post-upgrade
+// smoke test.
+func (s *Syncer) checkWorkloads(ctx context.Context) error {
+	dss, err := s.client.AppsV1().DaemonSets(s.namespace).List(ctx, metav1.ListOptions{
+		LabelSelector: "app.kubernetes.io/component=probe",
+	})
+	if err != nil {
+		return err
+	}
+
+	ready := false
+	for _, ds := range dss.Items {
+		status := ds.Status
+		if status.DesiredNumberScheduled > 0 &&
+			status.DesiredNumberScheduled == status.NumberReady &&
+			status.DesiredNumberScheduled == status.UpdatedNumberScheduled {
+			ready = true
+			break
+		}
+	}
+
+	s.workloadsReady = ready
+	if ready {
+		s.workloadsReadyGauge.Set(1)
+	} else {
+		s.workloadsReadyGauge.Set(0)
+	}
+	return nil
+}
+
+func ownNamespace() string {
+	b, err := os.ReadFile("/var/run/secrets/kubernetes.io/serviceaccount/namespace")
+	if err != nil {
+		return "nais"
+	}
+	return strings.TrimSpace(string(b))
 }
 
 func oldest(a, b string) string {

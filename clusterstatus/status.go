@@ -6,11 +6,12 @@ import (
 )
 
 type Status struct {
-	Cluster       string    `json:"cluster"`
-	OldestVersion string    `json:"oldestVersion"`
-	NodesReady    bool      `json:"nodesReady"`
-	InternalErr   bool      `json:"internalErr"`
-	LastRun       time.Time `json:"lastRun"`
+	Cluster        string    `json:"cluster"`
+	OldestVersion  string    `json:"oldestVersion"`
+	NodesReady     bool      `json:"nodesReady"`
+	WorkloadsReady bool      `json:"workloadsReady"`
+	InternalErr    bool      `json:"internalErr"`
+	LastRun        time.Time `json:"lastRun"`
 }
 
 func (s *Status) Encode() ([]byte, error) {
@@ -26,5 +27,5 @@ func (s *Status) Length() int {
 }
 
 func (s *Status) AllOK() bool {
-	return s.NodesReady && !s.InternalErr
+	return s.NodesReady && s.WorkloadsReady && !s.InternalErr
 }

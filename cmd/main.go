@@ -42,6 +42,15 @@ func main() {
 	logger.ReportCaller = true
 	log := logrus.NewEntry(logger)
 
+	if flag.Arg(0) == "probe" {
+		log.Info("starting in probe mode")
+		if err := runProbe(); err != nil {
+			log.WithError(err).Error("probe failed")
+			os.Exit(1)
+		}
+		return
+	}
+
 	config := readConfig(*configFile, log)
 
 	var (
