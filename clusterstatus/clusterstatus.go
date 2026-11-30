@@ -5,12 +5,12 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"sync"
 	"time"
 
 	"github.com/IBM/sarama"
-	"github.com/sirupsen/logrus"
 )
 
 type Informer interface {
@@ -22,7 +22,7 @@ type Client struct {
 	topic    string
 	producer sarama.SyncProducer
 	consumer sarama.Consumer
-	log      *logrus.Entry
+	log      *slog.Logger
 	cluster  string
 
 	lastStatus struct {
@@ -32,7 +32,7 @@ type Client struct {
 	}
 }
 
-func New(bootstrapURL []string, tlsConfig *tls.Config, topic, cluster string, log *logrus.Entry) (*Client, error) {
+func New(bootstrapURL []string, tlsConfig *tls.Config, topic, cluster string, log *slog.Logger) (*Client, error) {
 	config := sarama.NewConfig()
 	config.Net.TLS.Enable = tlsConfig != nil
 	config.Net.TLS.Config = tlsConfig
@@ -63,7 +63,7 @@ func (c *Client) SendStatus(ctx context.Context, data Status) error {
 		Topic: "nais.flatcar-pauser",
 		Value: &data,
 	}
-	c.log.Infof("produce: %v", data)
+	c.log.Info("produce", slog.Any("status", data))
 	_, _, err := c.producer.SendMessage(&message)
 	if err != nil {
 		return fmt.Errorf("send message failed: %w", err)
@@ -98,11 +98,10 @@ func (c *Client) consume(ctx context.Context, consumer sarama.PartitionConsumer)
 		case msg := <-consumer.Messages():
 			var data Status
 			if err := json.Unmarshal(msg.Value, &data); err != nil {
-				c.log.WithError(err).Warn("kafka message unmarshal")
+				c.log.Warn("kafka message unmarshal", "error", err)
 			}
 
-			c.log.Infof("consume: %v", data)
-			c.log.Infof("cluster: %s, version: %s", data.Cluster, data.OldestVersion)
+			c.log.Info("consume", slog.Any("status", data))
 
 			if data.Cluster == c.cluster {
 				c.lastStatus.Lock()
@@ -111,7 +110,7 @@ func (c *Client) consume(ctx context.Context, consumer sarama.PartitionConsumer)
 				c.lastStatus.Unlock()
 			}
 		case err := <-consumer.Errors():
-			c.log.WithError(err).Error("kafka consume")
+			c.log.Error("kafka consume", "error", err)
 		case <-ctx.Done():
 			consumer.AsyncClose()
 			return

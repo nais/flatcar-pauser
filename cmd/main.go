@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -20,7 +21,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v3"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -37,15 +37,12 @@ func main() {
 	configFile := flag.String("config", "/var/run/secrets/flatcar-pauser.yaml", "Configuration")
 	flag.Parse()
 
-	logger := logrus.StandardLogger()
-	logger.Formatter = &logrus.JSONFormatter{}
-	logger.ReportCaller = true
-	log := logrus.NewEntry(logger)
+	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{AddSource: true}))
 
 	if flag.Arg(0) == "probe" {
 		log.Info("starting in probe mode")
 		if err := runProbe(); err != nil {
-			log.WithError(err).Error("probe failed")
+			log.Error("probe failed", "error", err)
 			os.Exit(1)
 		}
 		return
@@ -68,7 +65,7 @@ func main() {
 
 	clientset, err := kubernetes.NewForConfig(k8sConfig)
 	if err != nil {
-		log.Println(err)
+		log.Error("creating kubernetes client", "error", err)
 		os.Exit(1)
 	}
 
@@ -77,7 +74,7 @@ func main() {
 
 	healthz := &Healthz{
 		k8sClient: clientset,
-		log:       log.WithField("subsystem", "healthz"),
+		log:       log.With("subsystem", "healthz"),
 	}
 	go healthz.checker(ctx)
 
@@ -85,26 +82,26 @@ func main() {
 	if config.PrometheusURL != "" {
 		promClient, err = pauser.NewPrometheus(config.PrometheusURL)
 		if err != nil {
-			log.Println(err)
+			log.Error("creating prometheus client", "error", err)
 			os.Exit(1)
 		}
 	}
 
-	clusterStatus, err := configureClusterStatus(config, log.WithField("subsystem", "kafka"))
+	clusterStatus, err := configureClusterStatus(config, log.With("subsystem", "kafka"))
 	if err != nil {
-		log.Println(err)
+		log.Error("configuring kafka client", "error", err)
 		os.Exit(1)
 	}
 
 	if err := clusterStatus.Start(ctx); err != nil {
-		log.Println(err)
+		log.Error("starting kafka consumer", "error", err)
 		os.Exit(1)
 	}
 
-	syncer := pauser.New(log.WithField("subsystem", "syncer"), clientset, promClient, clusterStatus, config.Checks)
+	syncer := pauser.New(log.With("subsystem", "syncer"), clientset, promClient, clusterStatus, config.Checks)
 	metricsReg := prometheus.NewRegistry()
 	if err := syncer.Registry(metricsReg); err != nil {
-		log.Println(err)
+		log.Error("registering metrics", "error", err)
 		os.Exit(1)
 	}
 	// to support gracefull shutdown
@@ -119,31 +116,31 @@ func main() {
 	<-srvChan
 }
 
-func readConfig(file string, log *logrus.Entry) *Config {
+func readConfig(file string, log *slog.Logger) *Config {
 	f, err := os.Open(filepath.Clean(file))
 	if err != nil {
-		log.Error(err)
+		log.Error("opening config file", "error", err)
 		os.Exit(1)
 	}
 	defer func() {
 		if err := f.Close(); err != nil {
-			log.WithError(err).Warn("failed to close config file")
+			log.Warn("failed to close config file", "error", err)
 		}
 	}()
 
 	cfg := &Config{}
 	dec := yaml.NewDecoder(f)
 	if err := dec.Decode(cfg); err != nil {
-		log.Error(err)
+		log.Error("decoding config file", "error", err)
 		os.Exit(1)
 	}
 
-	log.Infof("depends-on-cluster: %s", cfg.Checks.DependsOnCluster)
+	log.Info("read config", "dependsOnCluster", cfg.Checks.DependsOnCluster)
 
 	return cfg
 }
 
-func serveMetrics(ctx context.Context, log *logrus.Entry, reg *prometheus.Registry, healthz *Healthz, closeChan chan bool) {
+func serveMetrics(ctx context.Context, log *slog.Logger, reg *prometheus.Registry, healthz *Healthz, closeChan chan bool) {
 	if err := reg.Register(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{})); err != nil {
 		panic(err.Error())
 	}
@@ -160,7 +157,7 @@ func serveMetrics(ctx context.Context, log *logrus.Entry, reg *prometheus.Regist
 	}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.WithError(err).Error("metrics server failed")
+			log.Error("metrics server failed", "error", err)
 		}
 	}()
 	<-ctx.Done()
@@ -168,7 +165,7 @@ func serveMetrics(ctx context.Context, log *logrus.Entry, reg *prometheus.Regist
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
-		log.WithError(err).Error("metrics server shutdown failed")
+		log.Error("metrics server shutdown failed", "error", err)
 	}
 	close(closeChan)
 }
@@ -179,7 +176,7 @@ type Healthz struct {
 	BigIP      bool `json:"big_ip"`
 
 	k8sClient *kubernetes.Clientset
-	log       *logrus.Entry
+	log       *slog.Logger
 }
 
 func (h *Healthz) checker(ctx context.Context) {
@@ -200,7 +197,7 @@ func (h *Healthz) checker(ctx context.Context) {
 func (h *Healthz) test(ctx context.Context) {
 	k8s := true
 	if _, err := h.k8sClient.ServerVersion(); err != nil {
-		h.log.WithError(err).Error("kubernetes api unhealthy")
+		h.log.Error("kubernetes api unhealthy", "error", err)
 		k8s = false
 	}
 
@@ -222,7 +219,7 @@ func (h *Healthz) handle(rw http.ResponseWriter, r *http.Request) {
 	h.lock.RUnlock()
 }
 
-func configureClusterStatus(config *Config, log *logrus.Entry) (*clusterstatus.Client, error) {
+func configureClusterStatus(config *Config, log *slog.Logger) (*clusterstatus.Client, error) {
 	brokers := strings.Split(os.Getenv("KAFKA_BROKERS"), ",")
 	tlsConfig, err := clusterstatus.TLSConfigFromFiles(
 		os.Getenv("KAFKA_CERTIFICATE_PATH"),

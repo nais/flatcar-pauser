@@ -4,14 +4,15 @@ package clusterstatus
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
-
-	"github.com/sirupsen/logrus"
 )
 
 func TestProducingMessage(t *testing.T) {
-	client, err := New([]string{"localhost:29092"}, nil, "nais.flatcar-pauser", "local", logrus.NewEntry(logrus.StandardLogger()))
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	client, err := New([]string{"localhost:29092"}, nil, "nais.flatcar-pauser", "local", log)
 	if err != nil {
 		t.Fatal(err)
 	}

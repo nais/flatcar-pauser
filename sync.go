@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"regexp"
 	"strconv"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/nais/flatcar-pauser/clusterstatus"
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/sirupsen/logrus"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -34,7 +34,7 @@ type Syncer struct {
 	checksConfig  Checks
 	client        kubernetes.Interface
 	promClient    PromClient
-	log           *logrus.Entry
+	log           *slog.Logger
 	clusterStatus clusterstatus.Informer
 
 	cluster        string
@@ -54,7 +54,7 @@ type Syncer struct {
 	lastReceivedMessageGauge *prometheus.GaugeVec
 }
 
-func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, clusterStatus clusterstatus.Informer, checks Checks) *Syncer {
+func New(log *slog.Logger, client kubernetes.Interface, promClient PromClient, clusterStatus clusterstatus.Informer, checks Checks) *Syncer {
 	return &Syncer{
 		client:        client,
 		promClient:    promClient,
@@ -127,7 +127,7 @@ func (s *Syncer) Run(ctx context.Context) {
 	for {
 		if err := s.run(ctx); err != nil {
 			if !errors.Is(err, context.Canceled) {
-				s.log.WithError(err).Error("sync problem")
+				s.log.Error("sync problem", "error", err)
 			}
 		}
 		s.lastRun = time.Now()
@@ -156,28 +156,28 @@ func (s *Syncer) publishStatus(ctx context.Context) error {
 var regImageVersion = regexp.MustCompile(`(\d+\.\d+\.\d+)`)
 
 func (s *Syncer) run(ctx context.Context) error {
-	s.log.Infof("running cluster checks")
+	s.log.Info("running cluster checks")
 	if err := s.checkCluster(ctx); err != nil {
 		return err
 	}
 
-	s.log.Infof("publish status to kafka")
+	s.log.Info("publish status to kafka")
 	if err := s.publishStatus(ctx); err != nil {
 		return err
 	}
 
-	s.log.Infof("checks if dependsOnCluster[%s] is set", s.checksConfig.DependsOnCluster)
+	s.log.Info("checks if dependsOnCluster is set", "dependsOnCluster", s.checksConfig.DependsOnCluster)
 	if s.checksConfig.DependsOnCluster == "" {
 		return nil
 	}
 
 	dependsOnVersion, err := s.checkDependsOn(ctx)
-	s.log.Infof("depends-on-version is %s", dependsOnVersion)
+	s.log.Info("depends-on-version", "version", dependsOnVersion)
 	if err != nil {
 		return err
 	}
 
-	s.log.Infof("fetching nodes")
+	s.log.Info("fetching nodes")
 	nodes, err := s.client.CoreV1().Nodes().List(ctx, metav1.ListOptions{
 		Limit: 1000,
 	})
@@ -186,11 +186,11 @@ func (s *Syncer) run(ctx context.Context) error {
 	}
 
 	paused := !isNewer(dependsOnVersion, s.oldestVersion)
-	s.log.Infof("annotation should be set to %t", paused)
+	s.log.Info("setting annotation", "paused", paused)
 	for _, node := range nodes.Items {
 		err := s.patchNode(ctx, node, paused)
 		if err != nil {
-			s.log.WithError(err).Errorf("patching node %s failed", node.Name)
+			s.log.Error("patching node failed", "node", node.Name, "error", err)
 		}
 	}
 
@@ -206,11 +206,11 @@ type JsonPatch struct {
 func (s *Syncer) patchNode(ctx context.Context, node v1.Node, paused bool) error {
 	const annotation = "flatcar-linux-update.v1.flatcar-linux.net/reboot-paused"
 	rebootPaused, ok := node.Annotations[annotation]
-	s.log.Infof("Node: %s, rebootPaused: %s, ok: %v", node.Name, rebootPaused, ok)
+	s.log.Info("node annotation", "node", node.Name, "rebootPaused", rebootPaused, "ok", ok)
 	if !ok {
-		s.log.Infof("annotation not set. patching node %s with %t", node.Name, paused)
+		s.log.Info("annotation not set, patching node", "node", node.Name, "paused", paused)
 		patch := createPatch(JSONPATCH_ADD, annotation, paused)
-		s.log.Infof("created patch: %v", patch)
+		s.log.Info("created patch", slog.Any("patch", patch))
 		err := s.patch(ctx, node, patch)
 		if err != nil {
 			return err
@@ -246,14 +246,14 @@ func (s *Syncer) patch(ctx context.Context, node v1.Node, patch []JsonPatch) err
 		return err
 	}
 
-	s.log.Infof("Patching node %s with paused %s", node.Name, patchBytes)
+	s.log.Info("patching node", "node", node.Name, "patch", string(patchBytes))
 	_, err = s.client.CoreV1().Nodes().Patch(ctx, node.Name, types.JSONPatchType, patchBytes, metav1.PatchOptions{})
 	return err
 }
 
 func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
 	data, ok := s.clusterStatus.ReceiveStatus()
-	s.log.Infof("data: %v", data)
+	s.log.Info("depends-on status", slog.Any("status", data))
 	if ok {
 		s.lastReceivedMessageGauge.WithLabelValues(s.checksConfig.DependsOnCluster).SetToCurrentTime()
 	}
@@ -310,13 +310,13 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 	for _, node := range nodes.Items {
 		matches := regImageVersion.FindStringSubmatch(node.Status.NodeInfo.OSImage)
 		if len(matches) == 0 {
-			s.log.Warnf("unexpected os image: %q", node.Status.NodeInfo.OSImage)
+			s.log.Warn("unexpected os image", "osImage", node.Status.NodeInfo.OSImage)
 			continue
 		}
 
 		// if !nodesReady {
 		for _, con := range node.Status.Conditions {
-			s.log.Infof("%v - %v: %v", node.Name, con.Type, con.Status)
+			s.log.Info("node condition", "node", node.Name, "type", string(con.Type), "status", string(con.Status))
 			if con.Type == v1.NodeReady && (con.Status == v1.ConditionUnknown || con.Status != v1.ConditionTrue) {
 				nodesReady = false
 				break

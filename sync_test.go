@@ -2,10 +2,11 @@ package pauser
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/sirupsen/logrus"
 	appsv1 "k8s.io/api/apps/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
@@ -48,7 +49,7 @@ func TestCheckWorkloads(t *testing.T) {
 			s := &Syncer{
 				client:    client,
 				namespace: "test",
-				log:       logrus.NewEntry(logrus.StandardLogger()),
+				log:       slog.New(slog.NewJSONHandler(io.Discard, nil)),
 				workloadsReadyGauge: prometheus.NewGauge(prometheus.GaugeOpts{
 					Name:      "workloads_ready",
 					Namespace: namespace,
