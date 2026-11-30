@@ -25,7 +25,6 @@ func TestProducingMessage(t *testing.T) {
 		Cluster:       "local",
 		OldestVersion: "1.2.3",
 		NodesReady:    false,
-		CanaryRunning: boolPtr(true),
 		InternalErr:   false,
 		LastRun:       time.Now(),
 	}
@@ -36,8 +35,4 @@ func TestProducingMessage(t *testing.T) {
 
 	time.Sleep(100 * time.Millisecond)
 	cancel()
-}
-
-func boolPtr(b bool) *bool {
-	return &b
 }

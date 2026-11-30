@@ -27,7 +27,6 @@ const (
 )
 
 type Checks struct {
-	DisableCanary    bool   `yaml:"disableCanary"`
 	DependsOnCluster string `yaml:"dependsOnCluster"`
 }
 
@@ -41,12 +40,10 @@ type Syncer struct {
 	cluster        string
 	oldestVersion  string
 	nodesReady     bool
-	canaryRunning  bool
 	internalErr    bool
 	nodesUpgrading bool
 	lastRun        time.Time
 
-	canaryRunningGauge       prometheus.Gauge
 	nodesReadyGauge          *prometheus.GaugeVec
 	nodesUpgradingGauge      prometheus.Gauge
 	dependsOnReadyGauge      *prometheus.GaugeVec
@@ -66,11 +63,6 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 			Name:      "nodes_upgrading",
 			Namespace: namespace,
 			Help:      "are nodes upgrading",
-		}),
-		canaryRunningGauge: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name:      "canary_running",
-			Namespace: namespace,
-			Help:      "deploy canary status",
 		}),
 		nodesReadyGauge: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name:      "nodes_ready",
@@ -99,9 +91,6 @@ func New(log *logrus.Entry, client kubernetes.Interface, promClient PromClient, 
 }
 
 func (s Syncer) Registry(registerer prometheus.Registerer) error {
-	if err := registerer.Register(s.canaryRunningGauge); err != nil {
-		return err
-	}
 	if err := registerer.Register(s.nodesReadyGauge); err != nil {
 		return err
 	}
@@ -140,16 +129,9 @@ func (s *Syncer) Run(ctx context.Context) {
 }
 
 func (s *Syncer) publishStatus(ctx context.Context) error {
-	var (
-		canaryRunning *bool
-	)
-	if !s.checksConfig.DisableCanary {
-		canaryRunning = &s.canaryRunning
-	}
 	data := clusterstatus.Status{
 		OldestVersion: s.oldestVersion,
 		NodesReady:    s.nodesReady,
-		CanaryRunning: canaryRunning,
 		InternalErr:   s.internalErr,
 		LastRun:       s.lastRun,
 		Cluster:       s.cluster,
@@ -275,7 +257,6 @@ func (s *Syncer) checkDependsOn(ctx context.Context) (string, error) {
 func (s *Syncer) checkCluster(ctx context.Context) error {
 	checks := []func(context.Context) error{
 		s.checkNodes,
-		s.checkCanary,
 	}
 
 	errors := []error{}
@@ -352,35 +333,6 @@ func (s *Syncer) checkNodes(ctx context.Context) error {
 		s.nodesReadyGauge.WithLabelValues(current).Set(0)
 	}
 
-	return nil
-}
-
-func (s *Syncer) checkCanary(ctx context.Context) error {
-	if s.checksConfig.DisableCanary {
-		return nil
-	}
-
-	rs, err := s.client.AppsV1().ReplicaSets("nais-verification").List(ctx, metav1.ListOptions{
-		LabelSelector: "app=nais-deploy-canary",
-	})
-	if err != nil {
-		return err
-	}
-
-	running := false
-	for _, r := range rs.Items {
-		if r.Status.ReadyReplicas > 0 && r.CreationTimestamp.After(time.Now().Add(-6*time.Minute)) {
-			running = true
-			break
-		}
-	}
-
-	s.canaryRunning = running
-	if s.canaryRunning {
-		s.canaryRunningGauge.Set(1)
-	} else {
-		s.canaryRunningGauge.Set(0)
-	}
 	return nil
 }
 

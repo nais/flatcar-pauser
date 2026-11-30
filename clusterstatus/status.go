@@ -9,7 +9,6 @@ type Status struct {
 	Cluster       string    `json:"cluster"`
 	OldestVersion string    `json:"oldestVersion"`
 	NodesReady    bool      `json:"nodesReady"`
-	CanaryRunning *bool     `json:"canaryRunning"`
 	InternalErr   bool      `json:"internalErr"`
 	LastRun       time.Time `json:"lastRun"`
 }
@@ -27,13 +26,5 @@ func (s *Status) Length() int {
 }
 
 func (s *Status) AllOK() bool {
-
-	if !s.NodesReady || s.InternalErr {
-		return false
-	}
-	if s.CanaryRunning != nil && !*s.CanaryRunning {
-		return false
-	}
-
-	return true
+	return s.NodesReady && !s.InternalErr
 }

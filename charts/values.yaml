@@ -7,7 +7,6 @@ image:
 
 clusterName: ""
 dependsOnCluster: ""
-disableCanary: false
 
 kafka:
   pool: "nav-infrastructure"
