@@ -17,12 +17,23 @@ spec:
         {{- include "charts.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: probe
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1069
+        seccompProfile:
+          type: RuntimeDefault
       tolerations:
         - operator: Exists
       containers:
         - name: probe
           image: "{{ .Values.image.repository }}:{{ .Chart.Version }}"
           args: ["probe"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
           ports:
             - containerPort: 8080
           readinessProbe:
