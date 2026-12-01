@@ -7,7 +7,7 @@ COPY . /app/
 RUN go build -o flatcar-pauser ./cmd
 
 FROM cgr.dev/chainguard/static:latest
-COPY --from=builder --chown=1069:1069 /app/flatcar-pauser /usr/local/bin/
+COPY --from=builder /app/flatcar-pauser /usr/local/bin/
 
 USER 1069
 CMD ["flatcar-pauser"]
