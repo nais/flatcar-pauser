@@ -10,4 +10,4 @@ FROM cgr.dev/chainguard/static:latest
 COPY --from=builder /app/flatcar-pauser /usr/local/bin/
 
 USER 1069
-CMD ["flatcar-pauser"]
+ENTRYPOINT ["/usr/local/bin/flatcar-pauser"]
