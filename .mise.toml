@@ -19,4 +19,8 @@ run = "golangci-lint run ./..."
 description = "Run tests"
 run = "go test -race ./..."
 
+[tasks.build]
+description = "Compile check"
+run = "go build ./..."
+
 

@@ -1,4 +1,4 @@
-name: Build and push image and chart
+name: Build and deploy
 on:
   pull_request:
     branches:
@@ -11,66 +11,18 @@ on:
       - "docker-compose.yaml"
       - "topic.yaml"
 
-env:
-  NAME: flatcar-pauser
-  IMAGE_REPOSITORY: oci://europe-north1-docker.pkg.dev/nais-io/nais
 jobs:
-  ci:
-    name: Test and security checks
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7
-      - uses: jdx/mise-action@1648a7812b9aeae629881980618f079932869151 # ratchet:jdx/mise-action@v4
-      - name: Run tests
-        run: mise run test
-      - name: Run security checks
-        run: mise run check
-  build_push:
-    needs:
-      - ci
-    if: github.event_name == 'push'
-    outputs:
-      version: ${{ steps.build-push-sign.outputs.version }}
-    permissions:
-      contents: "read"
-      id-token: "write"
-    name: Build and push
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7
-      - uses: nais/platform-build-push-sign@07a21e2293624a78499c79eeea3ce6d314f8a8d9 # ratchet:nais/platform-build-push-sign@main
-        id: build-push-sign
-        with:
-          name: ${{ env.NAME }}
-          google_service_account: gh-${{ env.NAME }}
-          workload_identity_provider: ${{ secrets.NAIS_IO_WORKLOAD_IDENTITY_PROVIDER }}
-          push: true
-      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # ratchet:azure/setup-helm@v4
-        name: "Setup Helm"
-      - name: Build Chart
-        run: |-
-          sed -i "s/^version: .*/version: ${{ steps.build-push-sign.outputs.version }}/g" charts/Chart.yaml
-          cat charts/Chart.yaml
-          helm package charts
-      - name: Push Chart
-        run: |-
-          helm push ${{ env.NAME }}*.tgz ${{ env.IMAGE_REPOSITORY }}
-  deploy:
-    name: Deploy
-    needs:
-      - build_push
-    runs-on: fasit-deploy
-    permissions:
-      id-token: write
-    steps:
-      - uses: nais/fasit-deploy@d7ab4200acda384a308366fc6c225014d76947ca # ratchet:nais/fasit-deploy@v4.1.1
-        with:
-          chart: ${{ env.IMAGE_REPOSITORY }}/${{ env.NAME }}
-          version: ${{ needs.build_push.outputs.version }}
-          targets: |
-            [
-              { "target": { "kind": "onprem", "tenant": "ci-nais" }, "wait": true },
-              { "target": { "kind": "onprem" } }
-            ]
+  main:
+    uses: nais/actions/.github/workflows/mise-build-deploy-fasit.yaml@224e80d9c606b8856febec973f8a64a24dd92ace # ratchet:nais/actions/.github/workflows/mise-build-deploy-fasit.yaml@main
+    with:
+      builds-chart: true
+      deploys-to-fasit: true
+      chart-repo: "nais-io/nais"
+      mise-tasks: '["check", "test"]'
+      targets: |
+        [
+          { "target": { "kind": "onprem", "tenant": "ci-nais" }, "wait": true },
+          { "target": { "kind": "onprem" } }
+        ]
+    secrets:
+      NAIS_IO_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.NAIS_IO_WORKLOAD_IDENTITY_PROVIDER }}

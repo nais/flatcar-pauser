@@ -15,9 +15,3 @@ values:
     displayName: Depends on cluster
     config:
       type: string
-  image.tag:
-    description: flatcar-pauser image
-    displayName: Image tag
-    required: true
-    config:
-      type: string

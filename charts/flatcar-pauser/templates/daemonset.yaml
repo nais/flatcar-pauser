@@ -26,7 +26,7 @@ spec:
         - operator: Exists
       containers:
         - name: probe
-          image: "{{ .Values.image.repository }}:{{ .Chart.Version }}"
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           args: ["probe"]
           securityContext:
             allowPrivilegeEscalation: false
