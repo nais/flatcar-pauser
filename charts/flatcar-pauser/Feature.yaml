@@ -1,6 +1,6 @@
 dependencies:
   - allOf:
-      - naiserator
+      # - naiserator   # removed as this is not available in management and this is a nav/onprem only feature
       - monitoring-crds
       - nais-system
 environmentKinds:
