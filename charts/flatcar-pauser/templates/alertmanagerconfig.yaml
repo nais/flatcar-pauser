@@ -40,6 +40,7 @@ spec:
       value: nais-alerts-info
     receiver: monitoring-nais-slack-receiver
     repeatInterval: 2h
+---
 {{- end }}
 {{- end }}
 {{- end }}
