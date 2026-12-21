@@ -2,7 +2,6 @@ dependencies:
   - allOf:
       # - naiserator   # removed as this is not available in management and this is a nav/onprem only feature
       - monitoring-crds
-      - nais-system
 environmentKinds:
   - onprem
   - management # AlertmanagerConfigs must be installed in management
