@@ -22,7 +22,9 @@ jobs:
       targets: |
         [
           { "target": { "kind": "onprem", "tenant": "ci-nais" }, "wait": true },
-          { "target": { "kind": "onprem" } }
+          { "target": { "kind": "management", "tenant": "ci-nais" }, "wait": true },
+          { "target": { "kind": "onprem" } },
+          { "target": { "kind": "management" } }
         ]
     secrets:
       NAIS_IO_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.NAIS_IO_WORKLOAD_IDENTITY_PROVIDER }}
