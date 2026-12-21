@@ -10,6 +10,14 @@ values:
     displayName: Cluster name
     computed:
       template: '"{{ .Env.name }}"'
+  clusterNames:
+    computed:
+      template: |
+        {{ range .Envs }}
+        {{- if eq .kind "onprem" }}
+        - {{ .name }}
+        {{- end }}
+        {{ end }}
   dependsOnCluster:
     description: Cluster to evaluate against
     displayName: Depends on cluster
