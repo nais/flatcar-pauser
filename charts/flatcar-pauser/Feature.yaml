@@ -5,6 +5,7 @@ dependencies:
       - nais-system
 environmentKinds:
   - onprem
+  - management # AlertmanagerConfigs must be installed in management
 values:
   clusterName:
     displayName: Cluster name

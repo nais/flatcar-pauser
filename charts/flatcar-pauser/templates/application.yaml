@@ -1,3 +1,4 @@
+{{- if eq .Values.fasit.env.kind "onprem" }}
 apiVersion: nais.io/v1alpha1
 kind: Application
 metadata:
@@ -18,3 +19,4 @@ spec:
   filesFrom:
     - secret: "{{ .Release.Name }}"
       mountPath: "/var/run/secrets/"
+{{- end }}

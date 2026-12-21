@@ -1,44 +1,5 @@
+{{ if eq .Values.fasit.env.kind "onprem" }}
 {{ if .Values.alert.enabled }}
-apiVersion: monitoring.coreos.com/v1alpha1
-kind: AlertmanagerConfig
-metadata:
-  name: "{{ .Release.Name }}-nais-alerts-info"
-  namespace: nais-system
-spec:
-  receivers:
-  - name: monitoring-nais-slack-receiver
-    slackConfigs:
-    - apiURL:
-        key: apiUrl
-        name: monitoring-nais-slack-config
-      channel: nais-alerts-info
-      color: {{ "'{{ template \"slack.color\" . }}'" }}
-      httpConfig:
-        proxyUrl: http://webproxy.nais:8088
-      iconEmoji: ':flatcar:'
-      sendResolved: true
-      text: {{ "'{{ template \"slack.text\" . }}'" }}
-      title: {{ "'{{ template \"slack.title\" . }}'" }}
-      username: "{{ .Release.Name }} - {{ .Values.clusterName }}"
-  route:
-    groupBy:
-    - alertname
-    groupInterval: 5m
-    groupWait: 10s
-    matchers:
-    - matchType: =
-      name: namespace
-      value: nais-system
-    - matchType: =
-      name: alert_type
-      value: custom
-    - matchType: =
-      name: flatcar_pauser
-      value: nais-alerts-info
-    receiver: monitoring-nais-slack-receiver
-    repeatInterval: 2h
----
-
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -79,5 +40,6 @@ spec:
             consequence: "No updates being processed"
             action: Check nodes upgrade status and flatcar-pauser status
             summary: Flatcar upgrade has taken more than 12 hours / No metrics from `flatcar-pauser`
+{{ end }}
 {{ end }}
 {{ end }}

@@ -1,3 +1,4 @@
+{{- if eq .Values.fasit.env.kind "onprem" }}
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -46,3 +47,4 @@ spec:
               memory: 16Mi
             limits:
               memory: 64Mi
+{{- end }}
